@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Development tooling: the `undici` override moves to 8.13.1 (was 8.12.3), `npm run lint` and CI use ruff 0.17.6
   (was 0.17.5), and the lockfile picks up in-range transitive updates. Committed Claude/Codex and Hermes bundles
   rebuild byte-identical.
+- Development tooling: oxlint 1.95.0 (was 1.94.0), `@types/node` 24.19.4, the `undici` override moves to 8.14.0
+  (was 8.13.1), and the lockfile picks up in-range transitive updates. Committed Claude/Codex and Hermes bundles
+  rebuild byte-identical.
 
 ## [0.10.0]
 
