@@ -40,7 +40,6 @@
   "overrides": {
     "cross-spawn": "7.1.2",
     "glob": "13.0.7",
-    "tar": "8.1.3",
     "undici": "8.14.1"
   }
 }

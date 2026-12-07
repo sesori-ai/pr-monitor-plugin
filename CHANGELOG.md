@@ -21,9 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - Development-only `cross-spawn` is overridden to 7.1.2 (Pi 1.4.0, its MCP package and OpenCode's util package pin
-  7.0.6) and `tar` to 8.1.3 (OpenCode's util package resolves 7.5.24), clearing the new critical and high advisories,
-  and `glob` is held at 13.0.7. Neither `cross-spawn` nor `tar` is in a shipped bundle; `npm audit` now reports only
-  the known moderate `minimatch`/`glob` findings from the host floor SDKs.
+  7.0.6), clearing its critical and high advisories, and `glob` is held at 13.0.7. `cross-spawn` is not in a shipped
+  bundle. Development-only `tar` 7.5.24 (from OpenCode's util package via `pacote` and `node-gyp`) keeps its high
+  advisories: the fixes exist only in tar 8, whose `c()`/`x()` no longer return the streams those consumers pipe.
 
 ## [0.10.0]
 
