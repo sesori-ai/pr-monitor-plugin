@@ -15,6 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Development tooling: oxlint 1.95.0 (was 1.94.0), `@types/node` 24.19.4, the `undici` override moves to 8.14.0
   (was 8.13.1), and the lockfile picks up in-range transitive updates. Committed Claude/Codex and Hermes bundles
   rebuild byte-identical.
+- Development tooling: oxlint 1.96.0 (was 1.95.0), the `undici` override moves to 8.14.1 (was 8.14.0), and the
+  lockfile picks up in-range transitive updates. Committed Claude/Codex and Hermes bundles rebuild byte-identical.
+
+### Security
+
+- Development-only `cross-spawn` is overridden to 7.1.2 (Pi 1.4.0, its MCP package and OpenCode's util package pin
+  7.0.6), clearing its critical and high advisories, and `glob` is held at 13.0.7. `cross-spawn` is not in a shipped
+  bundle. Development-only `tar` 7.5.24 (from OpenCode's util package via `pacote` and `node-gyp`) keeps its high
+  advisories: the fixes exist only in tar 8, whose `c()`/`x()` no longer return the streams those consumers pipe.
 
 ## [0.10.0]
 
