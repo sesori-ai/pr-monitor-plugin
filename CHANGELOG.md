@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rebuild byte-identical.
 - Development tooling: oxlint 1.96.0 (was 1.95.0), the `undici` override moves to 8.14.1 (was 8.14.0), and the
   lockfile picks up in-range transitive updates. Committed Claude/Codex and Hermes bundles rebuild byte-identical.
+- Development tooling: oxlint 1.97.0 (was 1.96.0), tsx 4.23.16, `@types/node` 24.19.5, ruff 0.17.7 (was 0.17.6),
+  CI pins `oven-sh/setup-bun` to the v2.2.0 commit, and the lockfile picks up in-range transitive updates. Committed
+  Claude/Codex and Hermes bundles rebuild byte-identical.
 
 ### Security
 
