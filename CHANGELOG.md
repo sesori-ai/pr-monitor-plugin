@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Development tooling: oxlint 1.97.0 (was 1.96.0), tsx 4.23.16, `@types/node` 24.19.5, ruff 0.17.7 (was 0.17.6),
   CI pins `oven-sh/setup-bun` to the v2.2.0 commit, and the lockfile picks up in-range transitive updates. Committed
   Claude/Codex and Hermes bundles rebuild byte-identical.
+- `@modelcontextprotocol/sdk` 1.32.3 (was 1.32.2) in the committed Claude/Codex bundle, which is rebuilt; protocol
+  validation errors are shorter. Its other changes are in HTTP transports and OAuth, which the stdio server does not use.
+- Development tooling: oxlint 1.98.0 (was 1.97.0), TypeScript 7.1.2 (was 7.0.2), ruff 0.17.8 (was 0.17.7), and the
+  lockfile picks up in-range transitive updates. The Hermes bundle rebuilds byte-identical.
 
 ### Security
 
