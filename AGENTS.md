@@ -254,7 +254,7 @@ only at the start of a comment.
   `core/github.ts` imports neither host. Auto-merge uses 4xx status metadata to preserve definitive rejection instead
   of reconciling it as unknown.
 - `PR_QUERY` (`core/github.ts`) fetches title, URL, state, mergeable, head SHA, checks, review requests/latest reviews
-  plus summary metadata, review threads/comments, issue comments, and labels. Overflow pages are fetched for check
+  plus summary metadata, the newest 100 reviews (texts of people that `latestReviews` leaves out), review threads/comments, issue comments, and labels. Overflow pages are fetched for check
   contexts, latest reviews, review threads, and labels so readiness cannot be computed from a truncated connection.
   Any top-level or pagination GraphQL `errors` reject the entire snapshot even when partial `data` is present and
   stay retryable; only a clean response proving the top-level PR absent is terminal.

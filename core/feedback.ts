@@ -15,7 +15,7 @@ function collectBodies(payload: unknown): Map<string, string> {
   const add = (node: any) => {
     if (typeof node?.id === "string" && typeof node.body === "string") bodies.set(node.id, node.body)
   }
-  for (const review of pr?.latestReviews?.nodes ?? []) add(review)
+  for (const review of [...(pr?.latestReviews?.nodes ?? []), ...(pr?.reviews?.nodes ?? [])]) add(review)
   for (const thread of pr?.reviewThreads?.nodes ?? []) for (const comment of thread.comments?.nodes ?? []) add(comment)
   for (const comment of pr?.comments?.nodes ?? []) add(comment)
   return bodies

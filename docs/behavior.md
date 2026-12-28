@@ -14,7 +14,8 @@ These count as activity:
 
 - a new head commit;
 - the PR state changing, or mergeability changing from its last definite value;
-- a new or changed review, or a new review summary;
+- a new or changed review, or new text in a review. Every text a person writes counts, the PR author's own included;
+  of a bot, only its newest review;
 - a relevant inline or issue comment;
 - a review thread being resolved or unresolved; and
 - a CI suite finishing.

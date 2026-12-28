@@ -97,6 +97,12 @@ query($owner: String!, $repo: String!, $number: Int!) {
           comments(first: 1) { totalCount }
         }
       }
+      reviews(last: 100) {
+        nodes {
+          id author { login __typename } state submittedAt body
+          comments(first: 1) { totalCount }
+        }
+      }
       reviewThreads(first: 100) {
         pageInfo { hasNextPage endCursor }
         nodes {
@@ -380,15 +386,20 @@ export function normalizeSnapshot(
     }
   }
 
-  const rawReviews: any[] = (pr.latestReviews?.nodes ?? []).filter(
-    (node: any) => node.author?.login && node.state !== "PENDING",
-  )
+  const submitted = (nodes: any[]): any[] => nodes.filter((node) => node.author?.login && node.state !== "PENDING")
+  const rawReviews = submitted(pr.latestReviews?.nodes ?? [])
+  // A bot's newer review replaces its older ones, but each text a person writes counts, also the PR author's own,
+  // which latestReviews leaves out.
+  const personReviews = (pr.reviews?.nodes ?? []).filter((node: any) => node.author?.__typename !== "Bot")
+  const reviewsWithFeedback = submitted([
+    ...new Map([...rawReviews, ...personReviews].map((node: any) => [node.id, node])).values(),
+  ])
   const reviews: ReviewInfo[] = rawReviews.map((node: any) => ({
     login: node.author.login,
     state: node.state,
     submittedAt: node.submittedAt ?? "",
   }))
-  const reviewSummaries: CommentMeta[] = rawReviews
+  const reviewSummaries: CommentMeta[] = reviewsWithFeedback
     .filter(
       (node: any) =>
         (typeof node.body === "string" && node.body.trim().length > 0) ||
