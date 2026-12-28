@@ -39593,7 +39593,7 @@ process4.on("SIGTERM", shutdown);
 process4.on("SIGINT", shutdown);
 claimSpool(claudePid);
 collectDeadSpools(claudePid);
-var server = new McpServer({ name: "pr-monitor", version: "0.10.0" });
+var server = new McpServer({ name: "pr-monitor", version: "0.10.1" });
 server.registerTool(
   "pr_monitor",
   {

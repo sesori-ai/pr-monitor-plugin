@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.1]
+
 ### Fixed
 
 - Text a person writes in a pull request review counts as feedback every time. The monitor missed reviews by the PR
