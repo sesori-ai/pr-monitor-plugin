@@ -29,6 +29,8 @@ host loaders, authenticated GitHub state, and ready-label mutation.
 - With `flushOnCiFailure` enabled, a newly failing check is urgent and bypasses both debounce and the CI hold.
   Newly definite merge conflict, merge, and close are always urgent. Instant CI failure is limited to one delivery
   per head commit; the concluded suite can report later.
+- Every text a person writes in a review, the PR author's own included, is feedback that needs a prefixed reply; of a
+  bot, only its newest review is. The newest 100 reviews are read for this.
 - Check contexts, latest reviews, review threads, and labels are paginated to completion before readiness is
   evaluated. A GraphQL payload containing `errors` is rejected even when it also contains partial `data` and remains
   retryable; only a clean response proving the top-level PR absent is terminal. Head changes, reviews, review

@@ -161,6 +161,12 @@ query($owner: String!, $repo: String!, $number: Int!) {
           comments(first: 1) { totalCount }
         }
       }
+      reviews(last: 100) {
+        nodes {
+          id author { login __typename } state submittedAt body
+          comments(first: 1) { totalCount }
+        }
+      }
       reviewThreads(first: 100) {
         pageInfo { hasNextPage endCursor }
         nodes {
@@ -386,15 +392,18 @@ function normalizeSnapshot(payload, opts) {
       });
     }
   }
-  const rawReviews = (pr.latestReviews?.nodes ?? []).filter(
-    (node) => node.author?.login && node.state !== "PENDING"
-  );
+  const submitted = (nodes) => nodes.filter((node) => node.author?.login && node.state !== "PENDING");
+  const rawReviews = submitted(pr.latestReviews?.nodes ?? []);
+  const personReviews = (pr.reviews?.nodes ?? []).filter((node) => node.author?.__typename !== "Bot");
+  const reviewsWithFeedback = submitted([
+    ...new Map([...rawReviews, ...personReviews].map((node) => [node.id, node])).values()
+  ]);
   const reviews = rawReviews.map((node) => ({
     login: node.author.login,
     state: node.state,
     submittedAt: node.submittedAt ?? ""
   }));
-  const reviewSummaries = rawReviews.filter(
+  const reviewSummaries = reviewsWithFeedback.filter(
     (node) => typeof node.body === "string" && node.body.trim().length > 0 || node.state === "CHANGES_REQUESTED" && (node.comments?.totalCount ?? 0) === 0
   ).map(
     (node) => toMeta(
@@ -636,7 +645,7 @@ function collectBodies(payload) {
   const add = (node) => {
     if (typeof node?.id === "string" && typeof node.body === "string") bodies.set(node.id, node.body);
   };
-  for (const review of pr?.latestReviews?.nodes ?? []) add(review);
+  for (const review of [...pr?.latestReviews?.nodes ?? [], ...pr?.reviews?.nodes ?? []]) add(review);
   for (const thread of pr?.reviewThreads?.nodes ?? []) for (const comment of thread.comments?.nodes ?? []) add(comment);
   for (const comment of pr?.comments?.nodes ?? []) add(comment);
   return bodies;

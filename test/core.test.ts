@@ -1222,6 +1222,62 @@ test("normalization preserves tagged replies as private acknowledgement evidence
   )
 })
 
+test("normalization keeps every text a person writes in a review, the PR author's own included", () => {
+  const review = (id: string, login: string, type: string, body: string, minute: number, state = "COMMENTED") => ({
+    id,
+    author: { login, __typename: type },
+    state,
+    submittedAt: `2026-08-03T10:0${minute}:00Z`,
+    body,
+    comments: { totalCount: 0 },
+  })
+  const newestBot = review("bot-new", "review-bot", "Bot", "Looks good.", 3, "APPROVED")
+  const newestHuman = review("human-new", "reviewer", "User", "", 4, "APPROVED")
+  const payload = {
+    data: {
+      repository: {
+        pullRequest: {
+          title: "test PR",
+          url: "https://github.com/sesori/example/pull/42",
+          state: "OPEN",
+          mergeable: "MERGEABLE",
+          headRefOid: "head-1",
+          commits: { nodes: [] },
+          reviewRequests: { nodes: [] },
+          latestReviews: { nodes: [newestBot, newestHuman] },
+          reviews: {
+            nodes: [
+              review("bot-old", "review-bot", "Bot", "Please fix this.", 0),
+              review("human-old", "reviewer", "User", "Please wait.", 1),
+              review("own", "owner", "User", "One thing must change first.", 2),
+              newestBot,
+              newestHuman,
+              review("own-reply", "owner", "User", "[Sesori reply] Done.", 5),
+              review("own-draft", "owner", "User", "Not submitted.", 6, "PENDING"),
+            ],
+          },
+          reviewThreads: { nodes: [] },
+          comments: { totalCount: 0, nodes: [] },
+          labels: { nodes: [] },
+        },
+      },
+    },
+  }
+
+  const result = normalizeSnapshot(payload, { ignoreTag: "[Sesori reply]", selfLogin: "owner" })
+
+  assert.deepEqual(
+    result.reviewSummaries.map((comment) => [comment.id, comment.isAgentReply]),
+    [
+      ["bot-new", false],
+      ["human-old", false],
+      ["own", false],
+      ["own-reply", true],
+    ],
+  )
+  assert.deepEqual(result.reviews.map((item) => item.login), ["review-bot", "reviewer"])
+})
+
 test("fetching a snapshot paginates review threads", async () => {
   const payload = {
     data: {

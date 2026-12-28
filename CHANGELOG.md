@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Text a person writes in a pull request review counts as feedback every time. The monitor missed reviews by the PR
+  author's own account and all but the newest review of each person, so a PR could be marked ready or merged past them.
+
 ### Changed
 
 - Development tooling: the `undici` override moves to 8.13.1 (was 8.12.3), `npm run lint` and CI use ruff 0.17.6
