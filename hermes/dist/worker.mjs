@@ -19,7 +19,8 @@ var DEFAULT_MONITOR_CONFIG = {
   // leaves a margin for poll granularity.
   idleReminderMinutes: 25,
   readyLabel: "agent-ready",
-  autoMerge: false
+  autoMerge: false,
+  waitForReviewers: []
 };
 var MIN_POLL_INTERVAL_SECONDS = 30;
 var MAX_POLL_INTERVAL_SECONDS = 86400;
@@ -40,6 +41,12 @@ function positiveNumber(record, key) {
 function nonNegativeNumber(record, key) {
   const value = record[key];
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : void 0;
+}
+function loginList(record, key) {
+  const value = record[key];
+  if (!Array.isArray(value) || !value.every((entry) => typeof entry === "string")) return void 0;
+  const logins = value.map((entry) => entry.trim().replace(/^@/, "").toLowerCase());
+  return [...new Set(logins.filter((login) => login.length > 0))];
 }
 function environmentAutoMergeOverride(environment, log) {
   const raw = environment[AUTO_MERGE_ENV];
@@ -68,6 +75,7 @@ function applyMonitorConfig(config, raw) {
   if (typeof label === "string" && label.length > 0) config.readyLabel = label;
   const autoMerge = record["autoMerge"];
   if (typeof autoMerge === "boolean") config.autoMerge = autoMerge;
+  config.waitForReviewers = loginList(record, "waitForReviewers") ?? config.waitForReviewers;
 }
 function resolveMonitorConfig(layers, environment, log) {
   const config = { ...DEFAULT_MONITOR_CONFIG };
@@ -305,7 +313,11 @@ async function paginateConnection({
 }
 async function fetchPrSnapshot(input) {
   const payload = await fetchPrPayload(input);
-  return normalizeSnapshot(payload, { ignoreTag: input.ignoreTag, selfLogin: input.selfLogin });
+  return normalizeSnapshot(payload, {
+    ignoreTag: input.ignoreTag,
+    selfLogin: input.selfLogin,
+    waitForReviewers: input.waitForReviewers
+  });
 }
 async function fetchPrPayload(input) {
   const payload = parseGhPayload(await input.runGh([
@@ -370,6 +382,10 @@ function toMeta(raw, classifier) {
     isAgentReply: isLocal && classifier.replyPrefix !== void 0 && raw.body.startsWith(classifier.replyPrefix),
     ...typeof reviewState === "string" ? { reviewState } : {}
   };
+}
+function isReviewer(actor, login) {
+  const actual = actor?.login?.toLowerCase();
+  return actual !== void 0 && (actual === login || actor?.__typename === "Bot" && `${actual}[bot]` === login);
 }
 function normalizeSnapshot(payload, opts) {
   const rawPayload = payload;
@@ -441,6 +457,9 @@ function normalizeSnapshot(payload, opts) {
     reviews,
     reviewSummaries,
     pendingReviewers,
+    awaitingReviewFrom: (opts.waitForReviewers ?? []).filter(
+      (login) => (pr.reviewRequests?.nodes ?? []).some((node) => isReviewer(node.requestedReviewer, login))
+    ),
     reviewThreads,
     issueCommentsTotal: Math.max(
       (pr.comments?.totalCount ?? issueNodes.length) - acknowledgementCount,
@@ -572,6 +591,7 @@ function assessAutomaticReadiness(snapshot) {
       snapshot.mergeable === "CONFLICTING" ? "the PR has a merge conflict" : "mergeability is still unknown"
     );
   }
+  for (const login of snapshot.awaitingReviewFrom) blockers.push(`waiting for ${login}'s review`);
   const awaitingThreadReplies = snapshot.reviewThreads.filter(
     (thread) => !channelIsAcknowledged(thread.comments)
   ).length;
@@ -608,6 +628,7 @@ function hasReadinessInvalidation(prev, next, lastDefiniteMergeable) {
   if (ciIsReady(prev) && !ciIsReady(next)) return true;
   if (hasNewCiFailure(prev, next)) return true;
   if (hasAcknowledgementRegression(prev, next)) return true;
+  if (next.awaitingReviewFrom.some((login) => !prev.awaitingReviewFrom.includes(login))) return true;
   if (reviewThreadsReceivedNewComments(prev.reviewThreads, next.reviewThreads)) return true;
   if (hasAddedRelevantComment(prev.issueComments, next.issueComments)) return true;
   if (hasAddedRelevantComment(prev.reviewSummaries, next.reviewSummaries)) return true;
@@ -962,7 +983,7 @@ async function squashMergePullRequest({
 // core/report.ts
 var DEFAULT_READY_LABEL = "agent-ready";
 var DEFAULT_REPLY_PREFIX = "<!-- pr-monitor:reply -->";
-var AUTO_MERGE_GUIDANCE = "the user chose to have this PR merged without waiting for human review. Marking it ready, automatically or with mark_ready, is the merge approval: the monitor makes one squash-merge attempt for the accepted head, titled with only the PR title. When nothing is left to do and the label is absent, call mark_ready; never hold it back to wait for a human.";
+var AUTO_MERGE_GUIDANCE = "the user chose to have this PR merged without waiting for human review. Marking it ready, automatically or with mark_ready, is the merge approval: the monitor makes one squash-merge attempt for the accepted head, titled with only the PR title. When nothing is left to do and the label is absent, call mark_ready; never hold it back to wait for a human, except for a listed reviewer the report is waiting for.";
 function authorBreakdown(comments) {
   const counts = /* @__PURE__ */ new Map();
   for (const comment of comments) {
@@ -1075,7 +1096,7 @@ function buildReadinessLines({
   ];
   if (autoMergeEnabled) {
     lines.push(
-      "- Auto-merge: ENABLED \u2014 readiness (automatic or mark_ready) makes one squash-merge attempt, as the user wants; never hold mark_ready back to wait for a human."
+      "- Auto-merge: ENABLED \u2014 readiness (automatic or mark_ready) makes one squash-merge attempt, as the user wants; never hold mark_ready back to wait for a human, except for a listed reviewer this report is waiting for."
     );
   }
   if (readinessError !== void 0) lines.push(`- Readiness automation failed: ${readinessError}`);
@@ -1085,8 +1106,10 @@ function buildReadinessLines({
     if (assessment.blockers.length > 0) {
       lines.push(`- Automatic readiness blocked by: ${assessment.blockers.join("; ")}.`);
     }
+    const markReady = inlineCode(`pr_monitor(action: "mark_ready", pr: "${targetKey(target)}")`);
+    const nextStep = snapshot.awaitingReviewFrom.length > 0 ? `Finish any other work, then let the monitor wait for the review; it is reported when it arrives. Use ${markReady} only when the user asks to go ahead without it.` : `Do more work until the PR is ready, or use ${markReady} if you believe nothing else is required.`;
     lines.push(
-      `- Required next step: Do more work until the PR is ready, or use ${inlineCode(`pr_monitor(action: "mark_ready", pr: "${targetKey(target)}")`)} if you believe nothing else is required. Local agent replies count only when they begin with ${inlineCode(replyPrefix)}.`
+      `- Required next step: ${nextStep} Local agent replies count only when they begin with ${inlineCode(replyPrefix)}.`
     );
   }
   return lines;
@@ -1832,7 +1855,7 @@ ${autoMerge}`;
     if (!this.initialAnnouncementPending || this.snapshot?.state !== "OPEN") return report;
     const startupNotice = this.deps.startupNotice === void 0 ? "" : `
 - Startup safety reset: ${this.deps.startupNotice}`;
-    return report + startupNotice + "\n- Startup/restart assessment: inspect the current head's checks, expected automated reviews, and existing feedback now. If already settled with nothing left to do, call mark_ready without waiting for a new event. Empty results after creation or a fresh push do not prove readiness; PR age alone is insufficient.";
+    return report + startupNotice + "\n- Startup/restart assessment: inspect the current head's checks, expected automated reviews, and existing feedback now. If already settled with nothing left to do and no listed review awaited, call mark_ready without waiting for a new event. Empty results after creation or a fresh push do not prove readiness; PR age alone is insufficient.";
   }
   flush(forcedHoldMinutes) {
     const snapshot = this.snapshot;
@@ -1875,7 +1898,7 @@ function buildMonitorToolDescription({
   lifecycle,
   waiting
 }) {
-  return `Monitor a GitHub PR in the background. Detects head changes, CI conclusions, reviews, inline/issue comments (including follow-ups on existing or resolved threads), mergeability changes, and merge/close. Activity is aggregated with a rolling debounce; ${delivery} Reports never include comment bodies. Every report states whether the configured ready label is present and tells the agent to keep working or manually mark ready when judgment says no action remains. Startup reports normally observe the existing label; when autoMerge is enabled by trusted config, SESORI_PR_MONITOR_AUTO_MERGE=true, or the start autoMerge argument, start removes a pre-existing ready label and requires fresh assessment. Assess current-head checks, automated reviews and feedback immediately, including after restarting a monitor. Mark an already-settled PR ready without waiting for a new event, but never infer readiness from empty results after creation or a fresh push. On later activity, the monitor automatically adds readiness when CI is passing (or absent), mergeability is definite, and every feedback channel ends in a correctly prefixed local-account reply. It withdraws readiness on later commits, relevant comments, CI regression, or conflict. A newly failing check (when flushOnCiFailure is enabled), readiness withdrawal, merge conflict, or terminal state skips debounce. The monitor owns all polling and notifications arrive automatically. NEVER create sleeps, delayed or scheduled jobs, background polling loops, repeated \`gh pr checks\`, or routine status/flush calls while waiting. ${waiting} Actions: start (watch one PR), stop (stop one or all), flush (on-demand full report; never routine after a delivered report), status (list this session's monitors), mark_ready (unconditionally accept current state and add the configured ready label), and unmark_ready (remove it now; automation may restore it after a later clean assessment), and set_auto_merge (turn auto-merge on or off for an active monitor on explicit user request; enabling it on an already-ready PR removes the label so the current head is reassessed), feedback (fetch the bodies of every thread, PR comment and review summary still awaiting a reply), and reply (post a prefixed reply to a review thread, or a PR comment when thread is omitted). The ready label means the agent's work is done; without auto-merge a human reviews next. With autoMerge enabled, the user has chosen to merge without waiting for human review: automatic readiness and mark_ready make one squash-merge attempt for the accepted head using only the PR title, so call mark_ready as soon as nothing is left to do and never hold it back to wait for a human. Rejected or unknown outcomes keep readiness and are not retried automatically, while a changed head cancels standalone readiness. Ready, feedback and reply actions do not require an active monitor. The PR must be \`owner/repo#123\` or a full URL; \`all\` is allowed only for stop/flush. Global tuning lives in ~/.config/pr-monitor/config.json; ${configPath} overrides it. An explicit SESORI_PR_MONITOR_AUTO_MERGE environment value overrides autoMerge config; the start autoMerge argument overrides both for that monitor and must be set only on explicit user request, as must set_auto_merge. ${lifecycle}`;
+  return `Monitor a GitHub PR in the background. Detects head changes, CI conclusions, reviews, inline/issue comments (including follow-ups on existing or resolved threads), mergeability changes, and merge/close. Activity is aggregated with a rolling debounce; ${delivery} Reports never include comment bodies. Every report states whether the configured ready label is present and tells the agent to keep working or manually mark ready when judgment says no action remains. Startup reports normally observe the existing label; when autoMerge is enabled by trusted config, SESORI_PR_MONITOR_AUTO_MERGE=true, or the start autoMerge argument, start removes a pre-existing ready label and requires fresh assessment. Assess current-head checks, automated reviews and feedback immediately, including after restarting a monitor. Mark an already-settled PR ready without waiting for a new event, but never infer readiness from empty results after creation or a fresh push. On later activity, the monitor automatically adds readiness when CI is passing (or absent), mergeability is definite, every feedback channel ends in a correctly prefixed local-account reply, and no requested review from a waitForReviewers login is pending. While a report says "waiting for <login>'s review", call mark_ready only when the user asks to go ahead without it. It withdraws readiness on later commits, relevant comments, CI regression, or conflict. A newly failing check (when flushOnCiFailure is enabled), readiness withdrawal, merge conflict, or terminal state skips debounce. The monitor owns all polling and notifications arrive automatically. NEVER create sleeps, delayed or scheduled jobs, background polling loops, repeated \`gh pr checks\`, or routine status/flush calls while waiting. ${waiting} Actions: start (watch one PR), stop (stop one or all), flush (on-demand full report; never routine after a delivered report), status (list this session's monitors), mark_ready (unconditionally accept current state and add the configured ready label), and unmark_ready (remove it now; automation may restore it after a later clean assessment), and set_auto_merge (turn auto-merge on or off for an active monitor on explicit user request; enabling it on an already-ready PR removes the label so the current head is reassessed), feedback (fetch the bodies of every thread, PR comment and review summary still awaiting a reply), and reply (post a prefixed reply to a review thread, or a PR comment when thread is omitted). The ready label means the agent's work is done; without auto-merge a human reviews next. With autoMerge enabled, the user has chosen to merge without waiting for human review: automatic readiness and mark_ready make one squash-merge attempt for the accepted head using only the PR title, so call mark_ready as soon as nothing is left to do and never hold it back to wait for a human, except for such a listed reviewer. Rejected or unknown outcomes keep readiness and are not retried automatically, while a changed head cancels standalone readiness. Ready, feedback and reply actions do not require an active monitor. The PR must be \`owner/repo#123\` or a full URL; \`all\` is allowed only for stop/flush. Global tuning lives in ~/.config/pr-monitor/config.json; ${configPath} overrides it. An explicit SESORI_PR_MONITOR_AUTO_MERGE environment value overrides autoMerge config; the start autoMerge argument overrides both for that monitor and must be set only on explicit user request, as must set_auto_merge. ${lifecycle}`;
 }
 
 // runtime/monitor-session.ts
@@ -2423,7 +2446,8 @@ ${failure}`;
       runGh: this.deps.runGh,
       target,
       ignoreTag: config.ignoreCommentTag,
-      selfLogin: this.selfLogin
+      selfLogin: this.selfLogin,
+      waitForReviewers: config.waitForReviewers
     });
   }
   notifyWatchChanged(event) {

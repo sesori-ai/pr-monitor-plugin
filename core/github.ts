@@ -38,6 +38,7 @@ export type PrSnapshot = {
   reviews: ReviewInfo[] // latest review per reviewer (submitted only)
   reviewSummaries: CommentMeta[] // non-empty summaries plus comment-less changes-requested reviews
   pendingReviewers: string[] // requested, not yet reviewed
+  awaitingReviewFrom: string[] // configured waitForReviewers whose requested review is pending
   reviewThreads: ReviewThreadInfo[]
   issueCommentsTotal: number // totalCount minus agent acknowledgements among fetched window
   issueComments: CommentMeta[] // includes agent acknowledgements (last 100 fetched)
@@ -268,9 +269,14 @@ export async function fetchPrSnapshot(input: {
   target: Target
   ignoreTag: string | undefined
   selfLogin: string | undefined
+  waitForReviewers?: readonly string[]
 }): Promise<PrSnapshot> {
   const payload = await fetchPrPayload(input)
-  return normalizeSnapshot(payload, { ignoreTag: input.ignoreTag, selfLogin: input.selfLogin })
+  return normalizeSnapshot(payload, {
+    ignoreTag: input.ignoreTag,
+    selfLogin: input.selfLogin,
+    waitForReviewers: input.waitForReviewers,
+  })
 }
 
 // The raw GraphQL payload. Checks, latest reviews, review threads and labels are paginated; issue comments and
@@ -349,9 +355,18 @@ function toMeta(raw: RawComment, classifier: CommentClassifier): CommentMeta {
   }
 }
 
+type RawActor = { login?: string; __typename?: string } | null | undefined
+
+// GraphQL drops the [bot] suffix REST and the GitHub UI show, so an app matches with or without it. Teams have no
+// login and never match.
+function isReviewer(actor: RawActor, login: string): boolean {
+  const actual = actor?.login?.toLowerCase()
+  return actual !== undefined && (actual === login || (actor?.__typename === "Bot" && `${actual}[bot]` === login))
+}
+
 export function normalizeSnapshot(
   payload: unknown,
-  opts: { ignoreTag: string | undefined; selfLogin: string | undefined },
+  opts: { ignoreTag: string | undefined; selfLogin: string | undefined; waitForReviewers?: readonly string[] },
 ): PrSnapshot {
   const rawPayload = payload as any
   const pr = rawPayload?.data?.repository?.pullRequest
@@ -447,6 +462,9 @@ export function normalizeSnapshot(
     reviews,
     reviewSummaries,
     pendingReviewers,
+    awaitingReviewFrom: (opts.waitForReviewers ?? []).filter((login) =>
+      (pr.reviewRequests?.nodes ?? []).some((node: any) => isReviewer(node.requestedReviewer, login)),
+    ),
     reviewThreads,
     issueCommentsTotal: Math.max(
       (pr.comments?.totalCount ?? issueNodes.length) - acknowledgementCount,

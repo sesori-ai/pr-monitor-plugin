@@ -50,6 +50,7 @@ pr_monitor(action: "start", pr: "owner/repo#123")
   actionable remains (after a rejected or unknown merge result, see section 2).
   Never hold it back to keep the PR from merging before
   a human looks at it; that defeats the setting.
+  The exception is a listed reviewer the report is waiting for (section 3).
 - Start one monitor per PR. In a fresh session, use `status` once and restart a
   missing watch.
 - The start result states the configured agent-reply prefix. Every GitHub reply
@@ -135,7 +136,12 @@ Every report states one of:
 Automatic readiness requires green/no CI, definite mergeability, and a
 prefixed local reply after the latest feedback in every threaded or flat
 feedback channel. It deliberately ignores unresolved-thread count, stale
-`CHANGES_REQUESTED`, pending reviewers, and draft state.
+`CHANGES_REQUESTED`, other pending reviewers, and draft state.
+
+It also waits while a requested review from a configured `waitForReviewers` login
+is pending. While a report says `waiting for <login>'s review`, do not call
+`mark_ready` on your own, also with auto-merge enabled: the review is reported
+when it arrives. Call it only when the user asks to go ahead without it.
 
 A new commit, relevant comment/review summary, CI regression, or definite
 conflict withdraws readiness. Thread resolution alone does not.

@@ -64,6 +64,7 @@ Every key with its default value:
   "desktopNotifications": false,
   "readyLabel": "agent-ready",
   "autoMerge": false,
+  "waitForReviewers": [],
   "keepAlive": true,
   "keepAliveMaxMinutes": 120
 }
@@ -95,10 +96,33 @@ session any later makes its next request much more expensive, and 25 leaves a ma
 | `ignoreCommentTag` | `<!-- pr-monitor:reply -->` | The prefix every agent-written GitHub reply must start with. |
 | `readyLabel` | `agent-ready` | The label added when the agent's work on a PR is done and removed when it is not. |
 | `autoMerge` | `false` | Make one squash-merge attempt after PR Monitor marks the PR ready itself. See [auto-merge](#auto-merge). |
+| `waitForReviewers` | `[]` | GitHub logins whose requested review to wait for before the ready label and auto-merge. See [waiting for reviewers](#waiting-for-reviewers). |
 
 The reply prefix has to be the very first text in a comment from the monitoring account. A comment without it
 counts as human feedback. Comments with it do not count as new activity, but they do count as proof that feedback
 was answered.
+
+### Waiting for reviewers
+
+```json
+{
+  "waitForReviewers": ["octocat", "copilot-pull-request-reviewer"]
+}
+```
+
+While a review requested from a listed login is pending, PR Monitor does not add the ready label on its own, so
+auto-merge does not run either. The report says `waiting for octocat's review`.
+
+- **Any review ends the wait:** a comment, requested changes, or an approval. Its findings then hold the PR back like
+  any other feedback until they are answered. Asking the reviewer again starts a new wait.
+- **Only requested reviews count.** A listed reviewer who was never asked, or whose request was withdrawn, does not
+  block the PR.
+- **Names.** Upper and lower case do not matter, and an app can be written with or without `[bot]`. Teams are not
+  supported.
+- **`mark_ready` still wins.** It accepts the PR as it is, and with auto-merge on it merges. Agents are told to leave
+  it alone while a listed review is pending, unless you ask them to go ahead.
+
+A project list replaces the global one; `[]` clears it. The value must be a list, also for a single name.
 
 ### Claude Code and Codex only
 
@@ -147,7 +171,8 @@ auto-merge for this PR": the agent calls `set_auto_merge` with `autoMerge: true`
 `/pr-monitor:auto-merge on|off`. Agents are told to change it only when you ask.
 
 With auto-merge on, ready means merge. The agent is told that marking the PR ready is your merge approval, so it
-calls `mark_ready` once nothing is left to do instead of waiting for a human review.
+calls `mark_ready` once nothing is left to do instead of waiting for a human review. The exception is a
+[listed reviewer](#waiting-for-reviewers) it is still waiting for.
 
 ### When it merges
 

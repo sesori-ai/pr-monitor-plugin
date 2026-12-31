@@ -98,14 +98,16 @@ safe and treats the feedback as unanswered until a later reply or a manual `mark
 
 ## Readiness
 
-PR Monitor adds the ready label on its own when all three hold:
+PR Monitor adds the ready label on its own when all of these hold:
 
 1. CI is green, or there is no CI;
-2. GitHub reports the PR as `MERGEABLE`; and
-3. every feedback channel ends with a valid prefixed reply.
+2. GitHub reports the PR as `MERGEABLE`;
+3. every feedback channel ends with a valid prefixed reply; and
+4. no review requested from a login in [`waitForReviewers`](configuration.md#waiting-for-reviewers) is pending. The
+   list is empty by default.
 
-A new commit, a relevant comment or review summary, an edited or deleted reply, a later CI failure, or a conflict
-takes the label off again. A check that was already failing when `mark_ready` accepted the PR does not. Thread resolution, stale reviews, pending reviewers, draft status, and the PR being merged or closed
+A new commit, a relevant comment or review summary, an edited or deleted reply, a later CI failure, a conflict, or a
+new review request to a listed reviewer takes the label off again. A check that was already failing when `mark_ready` accepted the PR does not. Thread resolution, stale reviews, other pending reviewers, draft status, and the PR being merged or closed
 do not take it off on their own.
 
 When a monitor starts, it notes an existing ready label but does not re-add one. The agent has to look at the first

@@ -56,7 +56,9 @@ export function buildMonitorToolDescription({
     "Mark an already-settled PR " +
     "ready without waiting for a new event, but never infer readiness from empty results after creation or a fresh push. " +
     "On later activity, the monitor automatically adds readiness when CI is passing (or absent), " +
-    "mergeability is definite, and every feedback channel ends in a correctly prefixed local-account reply. It " +
+    "mergeability is definite, every feedback channel ends in a correctly prefixed local-account reply, and no " +
+    "requested review from a waitForReviewers login is pending. While a report says \"waiting for <login>'s review\", " +
+    "call mark_ready only when the user asks to go ahead without it. It " +
     "withdraws readiness on later commits, relevant comments, CI regression, or conflict. A newly failing check " +
     "(when flushOnCiFailure is enabled), readiness withdrawal, merge conflict, or terminal state skips debounce. " +
     "The monitor owns all polling and notifications arrive automatically. NEVER create sleeps, delayed or scheduled " +
@@ -71,7 +73,7 @@ export function buildMonitorToolDescription({
     "label means the agent's work is done; without auto-merge a human reviews next. With autoMerge enabled, the " +
     "user has chosen to merge without waiting for human review: automatic readiness and mark_ready make one " +
     "squash-merge attempt for the accepted head using only the PR title, so call mark_ready as soon as nothing is " +
-    "left to do and never hold it back to wait for a human. Rejected or unknown outcomes keep readiness and are " +
+    "left to do and never hold it back to wait for a human, except for such a listed reviewer. Rejected or unknown outcomes keep readiness and are " +
     "not retried automatically, while a changed head cancels standalone readiness. " +
     "Ready, feedback and reply actions do not require an active monitor. The PR must be `owner/repo#123` or a " +
     `full URL; \`all\` is allowed only for stop/flush. Global tuning lives in ` +

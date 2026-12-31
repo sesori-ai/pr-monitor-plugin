@@ -141,6 +141,8 @@ worth knowing, a report like this appears in the conversation:
   attempt after it marks the PR ready itself, either automatically or through `mark_ready`, without waiting for a
   human. A ready label added by anyone else never triggers a merge. Turn it on in config, when starting a monitor,
   or later with `set_auto_merge`. Read [auto-merge](docs/configuration.md#auto-merge) before turning it on.
+- **Waits for the reviewers you name.** While a review requested from someone in `waitForReviewers` is pending, there
+  is no ready label and no auto-merge. See [waiting for reviewers](docs/configuration.md#waiting-for-reviewers).
 - **Stops by itself** when the PR merges or closes.
 
 ## Tool actions
@@ -172,7 +174,8 @@ yourself or `.pr-monitor.json` in a repository. The settings people change most:
   "debounceMinutes": 2,
   "idleReminderMinutes": 25,
   "readyLabel": "agent-ready",
-  "autoMerge": false
+  "autoMerge": false,
+  "waitForReviewers": []
 }
 ```
 
