@@ -64,6 +64,7 @@ Every key with its default value:
   "desktopNotifications": false,
   "readyLabel": "agent-ready",
   "autoMerge": false,
+  "requiredReviewers": [],
   "keepAlive": true,
   "keepAliveMaxMinutes": 120
 }
@@ -95,10 +96,37 @@ session any later makes its next request much more expensive, and 25 leaves a ma
 | `ignoreCommentTag` | `<!-- pr-monitor:reply -->` | The prefix every agent-written GitHub reply must start with. |
 | `readyLabel` | `agent-ready` | The label added when the agent's work on a PR is done and removed when it is not. |
 | `autoMerge` | `false` | Make one squash-merge attempt after PR Monitor marks the PR ready itself. See [auto-merge](#auto-merge). |
+| `requiredReviewers` | `[]` | GitHub logins whose approval to wait for before the ready label and auto-merge. See [required reviewers](#required-reviewers). |
 
 The reply prefix has to be the very first text in a comment from the monitoring account. A comment without it
 counts as human feedback. Comments with it do not count as new activity, but they do count as proof that feedback
 was answered.
+
+### Required reviewers
+
+```json
+{
+  "requiredReviewers": ["octocat", "example-reviewer[bot]"]
+}
+```
+
+While a listed reviewer who was asked to review the PR has not approved it, PR Monitor does not add the ready label
+on its own, so auto-merge does not run either. The report says `waiting for octocat approval`.
+
+- **Only reviewers who were asked count.** A listed reviewer who was never asked on a PR does not block it, and
+  neither does one whose review request was withdrawn. An app that reviews without being asked is therefore not
+  waited for.
+- **The approval must be for the latest commit.** A new push needs a new approval. Requesting changes, a dismissed
+  approval, or asking the reviewer again keeps the PR waiting. A comment after an approval does not undo it.
+- **A comment is not an approval.** An app that only comments keeps the PR waiting until someone removes it from the
+  list, asks for `mark_ready`, or lets it approve. GitHub Copilot (`copilot-pull-request-reviewer`) only comments
+  unless its approvals are turned on in GitHub.
+- **Names.** Upper and lower case do not matter. An app can be written with or without `[bot]`. Teams are not
+  supported: list the people instead. A person counts as asked only when asked by name, not through a team.
+- **`mark_ready` still wins.** It accepts the PR as it is, and with auto-merge on it merges. Agents are told to leave
+  it alone while a listed approval is missing, unless you ask them to go ahead.
+
+A project list replaces the global one; `[]` clears it. The value must be a list, also for a single name.
 
 ### Claude Code and Codex only
 
@@ -147,7 +175,8 @@ auto-merge for this PR": the agent calls `set_auto_merge` with `autoMerge: true`
 `/pr-monitor:auto-merge on|off`. Agents are told to change it only when you ask.
 
 With auto-merge on, ready means merge. The agent is told that marking the PR ready is your merge approval, so it
-calls `mark_ready` once nothing is left to do instead of waiting for a human review.
+calls `mark_ready` once nothing is left to do instead of waiting for a human review. The exception is a
+[required reviewer](#required-reviewers) it is still waiting for.
 
 ### When it merges
 

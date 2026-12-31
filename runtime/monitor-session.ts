@@ -759,6 +759,7 @@ export class MonitorSession<TConfig extends MonitorConfig> {
       target,
       ignoreTag: config.ignoreCommentTag,
       selfLogin: this.selfLogin,
+      requiredReviewers: config.requiredReviewers,
     })
   }
 

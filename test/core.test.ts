@@ -18,6 +18,7 @@ import {
 import {
   assessAutomaticReadiness,
   hasAcknowledgementRegression,
+  hasReadinessInvalidation,
   hasReadyLabel,
 } from "../core/readiness"
 import { buildReport } from "../core/report"
@@ -37,6 +38,7 @@ function snapshot(overrides: Partial<PrSnapshot> = {}): PrSnapshot {
     reviews: [],
     reviewSummaries: [],
     pendingReviewers: [],
+    awaitingApprovalFrom: [],
     reviewThreads: [],
     issueCommentsTotal: 0,
     issueComments: [],
@@ -2070,4 +2072,138 @@ test("a ready PR is reminded only when auto-merge should have merged it", async 
   assert.deepEqual(stuck.kinds, [ReportKind.idleReminder])
   assert.match(stuck.reports.at(0) ?? "", /still open, so the merge did not go through/)
   assert.equal(stuck.autoMerges.length, 0)
+})
+
+type ReviewerFixture = {
+  pending?: object[]
+  events?: Array<{ asked: boolean; reviewer: object | null }>
+  opinions?: Array<{ author: object; state: string; oid: string }>
+}
+
+const octocat = { __typename: "User", login: "OctoCat" }
+const reviewApp = { __typename: "Bot", login: "review-app" }
+
+function awaited(requiredReviewers: string[], { pending = [], events = [], opinions = [] }: ReviewerFixture): string[] {
+  const payload = {
+    data: {
+      repository: {
+        pullRequest: {
+          title: "test PR",
+          url: "https://github.com/sesori/example/pull/42",
+          state: "OPEN",
+          mergeable: "MERGEABLE",
+          headRefOid: "head-2",
+          reviewRequests: { nodes: pending.map((requestedReviewer) => ({ requestedReviewer })) },
+          timelineItems: {
+            nodes: events.map(({ asked, reviewer }) => ({
+              __typename: asked ? "ReviewRequestedEvent" : "ReviewRequestRemovedEvent",
+              requestedReviewer: reviewer,
+            })),
+          },
+          latestOpinionatedReviews: {
+            nodes: opinions.map(({ author, state, oid }) => ({ author, state, commit: { oid } })),
+          },
+        },
+      },
+    },
+  }
+  return normalizeSnapshot(payload, { ignoreTag: undefined, selfLogin: undefined, requiredReviewers }).awaitingApprovalFrom
+}
+
+test("a required reviewer is awaited only after being asked and until approving the head", () => {
+  const asked = [{ asked: true, reviewer: octocat }]
+  const listed = ["octocat"]
+  const review = (state: string, oid = "head-2") => [{ author: octocat, state, oid }]
+
+  assert.deepEqual(awaited([], { pending: [octocat], events: asked }), [], "empty list")
+  assert.deepEqual(awaited(listed, {}), [], "never asked")
+  assert.deepEqual(awaited(listed, { opinions: review("CHANGES_REQUESTED") }), [], "reviewed without being asked")
+  assert.deepEqual(awaited(listed, { pending: [octocat], events: asked }), listed, "asked")
+  assert.deepEqual(awaited(listed, { events: asked }), listed, "only commented")
+  assert.deepEqual(awaited(listed, { events: asked, opinions: review("APPROVED") }), [], "approved")
+  assert.deepEqual(awaited(listed, { events: asked, opinions: review("APPROVED", "head-1") }), listed, "older head")
+  assert.deepEqual(awaited(listed, { events: asked, opinions: review("CHANGES_REQUESTED") }), listed)
+  assert.deepEqual(awaited(listed, { events: asked, opinions: review("DISMISSED") }), listed)
+  assert.deepEqual(
+    awaited(listed, { pending: [octocat], events: [...asked, ...asked], opinions: review("APPROVED") }),
+    listed,
+    "asked again after approving",
+  )
+  assert.deepEqual(
+    awaited(listed, { events: [...asked, { asked: false, reviewer: octocat }, { asked: true, reviewer: null }] }),
+    [],
+    "request withdrawn",
+  )
+})
+
+test("required apps match with or without [bot], while people and teams do not match an app name", () => {
+  const approval = [{ author: reviewApp, state: "APPROVED", oid: "head-2" }]
+  const events = [{ asked: true, reviewer: reviewApp }]
+  for (const login of ["review-app", "review-app[bot]"]) {
+    assert.deepEqual(awaited([login], { pending: [reviewApp] }), [login])
+    assert.deepEqual(awaited([login], { events, opinions: approval }), [])
+  }
+  assert.deepEqual(awaited(["octocat[bot]"], { pending: [octocat] }), [])
+  assert.deepEqual(awaited(["core"], { pending: [{ __typename: "Team", slug: "core" }] }), [])
+})
+
+test("an awaited approval holds back the label and auto-merge until it arrives", async () => {
+  let now = 0
+  let current = snapshot({ headSha: "head-1", awaitingApprovalFrom: ["octocat"] })
+  const changes: boolean[] = []
+  const reports: string[] = []
+  let merges = 0
+  const watch = new PrWatch({
+    target,
+    config: config({ announceOnStart: false, idleReminderMinutes: 0 }),
+    initial: snapshot({ headSha: "head-0" }),
+    deps: {
+      now: () => now,
+      fetchSnapshot: async () => current,
+      deliver: async (report) => {
+        reports.push(report)
+      },
+      log: () => {},
+      onStopped: () => {},
+      readiness: {
+        label: "agent-ready",
+        replyPrefix: "[Sesori reply]",
+        change: async (ready) => {
+          changes.push(ready)
+          return "ok"
+        },
+        onChanged: () => {},
+      },
+      autoMerge: {
+        squashMerge: async () => {
+          merges += 1
+          return "Auto-merge succeeded"
+        },
+      },
+    },
+  })
+  const settle = async () => {
+    await watch.tick()
+    now += 60 * 60_000
+    await watch.tick()
+  }
+
+  await settle()
+  assert.deepEqual(changes, [])
+  assert.equal(merges, 0)
+  assert.match(reports.at(-1) ?? "", /blocked by: waiting for octocat approval\./)
+  assert.match(reports.at(-1) ?? "", /only when the user asks to go ahead without it/)
+
+  current = snapshot({ headSha: "head-1" })
+  await settle()
+  assert.deepEqual(changes, [true])
+  assert.equal(merges, 1)
+})
+
+test("a newly awaited approval withdraws readiness, one accepted by mark_ready does not", () => {
+  const clean = snapshot()
+  const waiting = snapshot({ awaitingApprovalFrom: ["octocat"] })
+  assert.equal(hasReadinessInvalidation(clean, waiting, "MERGEABLE"), true)
+  assert.equal(hasReadinessInvalidation(waiting, waiting, "MERGEABLE"), false)
+  assert.equal(hasReadinessInvalidation(waiting, clean, "MERGEABLE"), false)
 })

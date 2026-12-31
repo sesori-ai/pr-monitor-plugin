@@ -58,7 +58,13 @@ host loaders, authenticated GitHub state, and ready-label mutation.
 - After startup, an active watch automatically adds `readyLabel` as observed activity settles when CI is passing
   or absent, mergeability is `MERGEABLE`, every
   review thread ends in a prefixed local reply, and flat issue/review-summary feedback is followed by a prefixed
-  local reply. Resolution state, stale `CHANGES_REQUESTED`, pending review requests, and draft state do not block.
+  local reply. Resolution state, stale `CHANGES_REQUESTED`, review requests pending from anyone not in
+  `requiredReviewers`, and draft state do not block.
+- Each `requiredReviewers` login (empty by default; case-insensitive, apps with or without `[bot]`) that was asked to
+  review blocks automatic readiness, and so auto-merge, with `waiting for <login> approval` until it approves the
+  head commit. Never-asked reviewers, withdrawn requests, and teams do not block. A new request, changes requested, or
+  a dismissed approval waits (again) and withdraws a present ready label. `mark_ready` stays an override; reports and
+  skills reserve it for a user request while an approval is awaited.
 - A later head, relevant comment/summary, acknowledgement edit/deletion, CI regression, or definite conflict
   automatically removes readiness and flushes urgently. Resolution-only activity, approvals without summary
   feedback, transient `UNKNOWN`, merge, and close preserve it. An acknowledged state is restored only after the

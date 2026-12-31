@@ -31,6 +31,7 @@ function config(overrides: Partial<MonitorConfig> = {}): MonitorConfig {
     flushOnCiFailure: true,
     readyLabel: "agent-ready",
     autoMerge: false,
+    requiredReviewers: [],
     idleReminderMinutes: 0,
     ...overrides,
   }
@@ -1170,4 +1171,31 @@ test("tool wording makes autonomous delivery and the no-delay rule explicit", ()
   assert.match(description, /squash-merge attempt for the accepted head using only the PR title/)
   assert.match(description, /never hold it back to wait for a human/)
   assert.match(description, /set_auto_merge \(turn auto-merge on or off for an active monitor/)
+})
+
+test("requiredReviewers is empty by default, normalized, and replaced by a project list", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "pr-monitor-required-reviewers-"))
+  const globalPath = join(directory, "global.json")
+  const projectPath = join(directory, "project.json")
+  const load = async (project: unknown) => {
+    await writeFile(projectPath, JSON.stringify({ requiredReviewers: project }))
+    const loaded = await loadMonitorConfig({
+      paths: [projectPath],
+      globalPaths: [globalPath],
+      environment: {},
+      log: () => {},
+    })
+    return loaded.requiredReviewers
+  }
+  try {
+    assert.deepEqual(await load(undefined), [])
+    await writeFile(globalPath, JSON.stringify({ requiredReviewers: [" @OctoCat ", "octocat", "Review-App[bot]", ""] }))
+    assert.deepEqual(await load(undefined), ["octocat", "review-app[bot]"])
+    assert.deepEqual(await load(["someone"]), ["someone"])
+    assert.deepEqual(await load([]), [])
+    assert.deepEqual(await load("someone"), ["octocat", "review-app[bot]"])
+    assert.deepEqual(await load(["someone", 1]), ["octocat", "review-app[bot]"])
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
 })

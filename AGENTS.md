@@ -190,8 +190,12 @@ Hermes plugin version is part of the lockstep release check. Rebuild and commit 
 - **Automatic readiness** (`core/readiness.ts`, `core/watch.ts`) — adds the label after green/no CI, definite
   mergeability, and prefixed local replies on every feedback channel. A later head, relevant comment/summary,
   acknowledgement edit/deletion, CI regression, or conflict withdraws it urgently. Mixed same-second
-  feedback/reply ties remain conservatively unacknowledged. Resolution state, stale review state, pending reviewers,
+  feedback/reply ties remain conservatively unacknowledged. Resolution state, stale review state, pending reviewers outside `requiredReviewers`,
   draft, and terminal state do not withdraw it.
+- **Required reviewers** — `config.requiredReviewers` (default empty) becomes `PrSnapshot.awaitingApprovalFrom` in
+  `normalizeSnapshot`: listed logins that were asked (pending request, or the latest request event is not a removal)
+  and have no approval of the head. Each blocks automatic readiness and, when new, withdraws it. `mark_ready` still
+  overrides, so report/tool/skill wording tells agents not to call it while one is awaited.
 - **mark_ready / unmark_ready** (all shells, `core/label.ts`) — add/remove `config.readyLabel` (default
   `agent-ready`: the agent's work is done; a human reviews next, or auto-merge merges) via the gh REST API. For an active watch, `mark_ready` unconditionally accepts its current
   snapshot so stable pre-existing blockers do not immediately undo the manual judgment. Both verify the target via
@@ -253,7 +257,7 @@ only at the start of a comment.
   `runtime/node-gh.ts`. It preserves `notFound`, parsed GitHub HTTP status, and CLI exit code in `PollError`;
   `core/github.ts` imports neither host. Auto-merge uses 4xx status metadata to preserve definitive rejection instead
   of reconciling it as unknown.
-- `PR_QUERY` (`core/github.ts`) fetches title, URL, state, mergeable, head SHA, checks, review requests/latest reviews
+- `PR_QUERY` (`core/github.ts`) fetches title, URL, state, mergeable, head SHA, checks, review requests and their history, latest (opinionated) reviews
   plus summary metadata, the newest 100 reviews (texts of people that `latestReviews` leaves out), review threads/comments, issue comments, and labels. Overflow pages are fetched for check
   contexts, latest reviews, review threads, and labels so readiness cannot be computed from a truncated connection.
   Any top-level or pagination GraphQL `errors` reject the entire snapshot even when partial `data` is present and
