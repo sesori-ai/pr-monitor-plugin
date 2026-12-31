@@ -111,23 +111,38 @@ One version spans:
 - Hermes plugin metadata and worker; and
 - annotated Git tag `vX.Y.Z` for Git-plugin distribution.
 
-Root workspace is private. No separate GitHub Release step is required.
+Root workspace is private. The release workflow also creates a GitHub release with the version's CHANGELOG section.
 
 ### Before publishing
 
 Complete required live-host rows—especially the live Claude release-host check in
-[`plugin-installation.md`](regression/plugin-installation.md)—before release. Then use a clean checkout where local
-`main` exactly matches `origin/main` and npm authentication can publish in the `@sesori` scope.
+[`plugin-installation.md`](regression/plugin-installation.md)—before release.
+
+### Release from GitHub
+
+1. On a branch, run `make bump X.Y.Z` and merge the resulting `Release vX.Y.Z` commit through a PR.
+2. In the repository's Actions tab, open **Release**, choose **Run workflow** on `main`, and enter `X.Y.Z`.
+
+[`release.yml`](../.github/workflows/release.yml) runs the release checks, publishes both npm packages, pushes the
+annotated tag, then creates the GitHub release. It refuses any other branch and any version the repository is not at.
+If it stops halfway, use **Re-run failed jobs** on that run: finished steps are skipped. It stops when the tag points at
+another commit or npm has the version with different content.
+
+There is no npm token. Each package trusts this workflow through npm's
+[trusted publishing](https://docs.npmjs.com/trusted-publishers), set under the package's Settings on npmjs.com:
+organization `sesori-ai`, repository `pr-monitor-plugin`, workflow `release.yml`, environment `npm`, with direct
+`npm publish` allowed. npm drops a new entry that has not published within 2 days. The GitHub environment `npm` must
+allow deployments from `main` only; otherwise a changed copy of the workflow on another branch could publish.
+
+### Release from a terminal
+
+The fallback needs a clean checkout where local `main` exactly matches `origin/main` and npm authentication can publish
+in the `@sesori` scope. It creates no GitHub release.
 
 ```sh
 git fetch origin --tags
 git pull --ff-only
 npm whoami
-```
-
-### Publish
-
-```sh
 make publish X.Y.Z
 ```
 
