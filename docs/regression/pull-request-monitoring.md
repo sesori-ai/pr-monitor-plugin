@@ -101,7 +101,9 @@ host loaders, authenticated GitHub state, and ready-label mutation.
   prefixed agent reply. It marks bot-only threads as `bot-only` and unprefixed local-account comments as human instructions. Each body is
   capped at 4,000 characters.
 - `reply` requires a non-empty `body`, adds the configured prefix unless already present, and posts to review thread
-  `thread` or, without it, as a PR comment. It needs no active watch.
+  `thread` or, without it, as a PR comment. It needs no active watch. Thread replies are published at once, also when
+  several are sent in parallel. When GitHub refuses one, which it does while the account has a draft review open on the
+  PR, the result says it was not posted and why.
 - `set_auto_merge` requires one explicit watched PR and a boolean `autoMerge`; an unwatched PR is refused with a
   pointer to `start`. It is serialized with polling and ready actions, changes only that watch's auto-merge choice,
   and reports an unchanged value as such. Enabling it on a PR carrying the ready label removes the label first (a

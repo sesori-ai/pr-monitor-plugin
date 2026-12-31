@@ -2,7 +2,7 @@
 // automatic readiness still counts as unanswered, plus a prefixed reply helper so agents never hand-build the
 // acknowledgement the monitor looks for.
 
-import { type CommentMeta, fetchPrPayload, type GhRunner, normalizeSnapshot, parseGhPayload } from "./github"
+import { type CommentMeta, fetchPrPayload, type GhRunner, normalizeSnapshot, parseGhPayload, PollError } from "./github"
 import { channelIsAcknowledged } from "./readiness"
 import { targetKey, type Target } from "./target"
 
@@ -106,14 +106,28 @@ export async function postReply({
     ])
     return `Posted a PR comment on ${targetKey(target)}: ${url.trim()}`
   }
+  // Not the addPullRequestReviewThreadReply mutation: it attaches the reply to any draft review of this account,
+  // including the short-lived one GitHub makes for a parallel reply, and the reply then stays an unpublished draft.
   const payload = parseGhPayload(await runGh([
     "api", "graphql",
-    "-f", "query=mutation($thread: ID!, $body: String!) { addPullRequestReviewThreadReply(" +
-      "input: { pullRequestReviewThreadId: $thread, body: $body }) { comment { url } } }",
+    "-f", "query=query($thread: ID!) { node(id: $thread) { ... on PullRequestReviewThread { " +
+      "comments(first: 1) { nodes { databaseId } } } } }",
     "-f", `thread=${thread}`,
-    "-f", `body=${text}`,
   ]))
-  const url = (payload as any)?.data?.addPullRequestReviewThreadReply?.comment?.url
-  if (typeof url !== "string") throw new Error(`GitHub did not confirm the reply to thread ${thread}.`)
-  return `Replied on thread ${thread}: ${url}`
+  const firstComment = (payload as any)?.data?.node?.comments?.nodes?.[0]?.databaseId
+  if (typeof firstComment !== "number") throw new Error(`${thread} is not a review thread with comments.`)
+  try {
+    const url = await runGh([
+      "api", `repos/${target.owner}/${target.repo}/pulls/${target.number}/comments/${firstComment}/replies`,
+      "-f", `body=${text}`, "--jq", ".html_url",
+    ])
+    return `Replied on thread ${thread}: ${url.trim()}`
+  } catch (error) {
+    if (!(error instanceof PollError) || error.httpStatus !== 422) throw error
+    throw new Error(
+      `not posted, because GitHub refused the reply (${error.message}). GitHub does this while the account has an ` +
+        "unsubmitted draft review on the PR. If you sent several replies at once, try this one again. Otherwise ask " +
+        "the user to submit or discard their draft; do not do it yourself.",
+    )
+  }
 }

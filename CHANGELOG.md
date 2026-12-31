@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pending, the monitor holds back the ready label and auto-merge, and the report says whose review it is waiting for.
   A listed reviewer who was never asked does not block. `mark_ready` still overrides. (#53)
 
+### Fixed
+
+- Replies in review threads are published right away. Some stayed unpublished drafts that only their author could see, for
+  example when several were sent at once. While your account has an unsubmitted review on the PR, GitHub accepts no thread
+  reply, and `reply` now says so. (#55)
+
 ## [0.10.1]
 
 ### Fixed
