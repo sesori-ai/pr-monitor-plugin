@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `waitForReviewers` setting: a list of GitHub logins, empty by default. While a review requested from one of them is
   pending, the monitor holds back the ready label and auto-merge, and the report says whose review it is waiting for.
   A listed reviewer who was never asked does not block. `mark_ready` still overrides. (#53)
+- Release workflow for maintainers: started by hand on `main`, it checks, publishes both npm packages through npm trusted
+  publishing (no stored token), pushes the tag, and creates the GitHub release. A stopped release can be run again.
 
 ## [0.10.1]
 

@@ -1,0 +1,99 @@
+name: Release
+
+# npm trusts this file by name and the `npm` environment (see docs/development.md). Renaming either stops publishing.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, exactly as in the repository (X.Y.Z)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  RELEASE_VERSION: ${{ inputs.version }}
+
+jobs:
+  check:
+    name: Check and pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Check branch, version, changelog and tag
+        run: node scripts/release.ts check
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - run: npm ci
+      # Keep in sync with RUFF_VERSION in scripts/lint-python.mjs.
+      - run: python -m pip install ruff==0.17.8
+      - run: npm run release:check
+      - name: Verify committed plugin artifacts
+        run: git diff --exit-code -- claude-codex/dist/mcp-server.mjs hermes/dist hermes/skills
+      - name: Pack both npm packages
+        run: |
+          mkdir packages
+          npm pack --workspaces --ignore-scripts --pack-destination packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: packages/*.tgz
+          if-no-files-found: error
+
+  # Holds the npm identity, so it installs nothing and only uploads the tarballs packed above.
+  publish:
+    name: Publish to npm
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: packages
+      - run: node scripts/release.ts publish
+
+  release:
+    name: Tag and GitHub release
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - run: node scripts/release.ts tag
+      - run: node scripts/release.ts github-release
+        env:
+          GH_TOKEN: ${{ github.token }}
