@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0]
+
 ### Added
 
 - `waitForReviewers` setting: a list of GitHub logins, empty by default. While a review requested from one of them is
