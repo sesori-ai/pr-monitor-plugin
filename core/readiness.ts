@@ -76,7 +76,7 @@ export function assessAutomaticReadiness(snapshot: PrSnapshot): AutomaticReadine
         : "mergeability is still unknown",
     )
   }
-  for (const login of snapshot.awaitingApprovalFrom) blockers.push(`waiting for ${login} approval`)
+  for (const login of snapshot.awaitingReviewFrom) blockers.push(`waiting for ${login}'s review`)
 
   const awaitingThreadReplies = snapshot.reviewThreads.filter(
     (thread) => !channelIsAcknowledged(thread.comments),
@@ -129,7 +129,7 @@ export function hasReadinessInvalidation(
   if (ciIsReady(prev) && !ciIsReady(next)) return true
   if (hasNewCiFailure(prev, next)) return true
   if (hasAcknowledgementRegression(prev, next)) return true
-  if (next.awaitingApprovalFrom.some((login) => !prev.awaitingApprovalFrom.includes(login))) return true
+  if (next.awaitingReviewFrom.some((login) => !prev.awaitingReviewFrom.includes(login))) return true
   if (reviewThreadsReceivedNewComments(prev.reviewThreads, next.reviewThreads)) return true
   if (hasAddedRelevantComment(prev.issueComments, next.issueComments)) return true
   if (hasAddedRelevantComment(prev.reviewSummaries, next.reviewSummaries)) return true

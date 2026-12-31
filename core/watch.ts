@@ -839,7 +839,7 @@ export class PrWatch {
       : `\n- Startup safety reset: ${this.deps.startupNotice}`
     return report + startupNotice +
       "\n- Startup/restart assessment: inspect the current head's checks, expected automated reviews, " +
-      "and existing feedback now. If already settled with nothing left to do and no required approval awaited, call " +
+      "and existing feedback now. If already settled with nothing left to do and no listed review awaited, call " +
       "mark_ready without waiting for a new event. Empty results after creation or a fresh push do not prove readiness; " +
       "PR age alone is insufficient."
   }

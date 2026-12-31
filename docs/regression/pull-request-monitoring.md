@@ -59,12 +59,12 @@ host loaders, authenticated GitHub state, and ready-label mutation.
   or absent, mergeability is `MERGEABLE`, every
   review thread ends in a prefixed local reply, and flat issue/review-summary feedback is followed by a prefixed
   local reply. Resolution state, stale `CHANGES_REQUESTED`, review requests pending from anyone not in
-  `requiredReviewers`, and draft state do not block.
-- Each `requiredReviewers` login (empty by default; case-insensitive, apps with or without `[bot]`) that was asked to
-  review blocks automatic readiness, and so auto-merge, with `waiting for <login> approval` until it approves the
-  head commit. Never-asked reviewers, withdrawn requests, and teams do not block. A new request, changes requested, or
-  a dismissed approval waits (again) and withdraws a present ready label. `mark_ready` stays an override; reports and
-  skills reserve it for a user request while an approval is awaited.
+  `waitForReviewers`, and draft state do not block.
+- A pending review request to a `waitForReviewers` login (empty by default; case-insensitive, apps with or without
+  `[bot]`) blocks automatic readiness, and so auto-merge, with `waiting for <login>'s review`. Any submitted review or
+  a withdrawn request ends the wait; a new request waits again and withdraws a present ready label. Never-asked
+  reviewers and teams do not block. `mark_ready` stays an override; reports and skills reserve it for a user request
+  while a listed review is pending.
 - A later head, relevant comment/summary, acknowledgement edit/deletion, CI regression, or definite conflict
   automatically removes readiness and flushes urgently. Resolution-only activity, approvals without summary
   feedback, transient `UNKNOWN`, merge, and close preserve it. An acknowledged state is restored only after the

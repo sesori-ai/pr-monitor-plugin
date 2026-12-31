@@ -16,7 +16,7 @@ export const AUTO_MERGE_GUIDANCE =
   "the user chose to have this PR merged without waiting for human review. Marking it ready, automatically or " +
   "with mark_ready, is the merge approval: the monitor makes one squash-merge attempt for the accepted head, " +
   "titled with only the PR title. When nothing is left to do and the label is absent, call mark_ready; never hold " +
-  "it back to wait for a human, except for a required reviewer the report is waiting for."
+  "it back to wait for a human, except for a listed reviewer the report is waiting for."
 
 function authorBreakdown(comments: CommentMeta[]): string {
   const counts = new Map<string, number>()
@@ -181,7 +181,7 @@ export function buildReadinessLines({
   if (autoMergeEnabled) {
     lines.push(
       "- Auto-merge: ENABLED — readiness (automatic or mark_ready) makes one squash-merge attempt, as the user " +
-        "wants; never hold mark_ready back to wait for a human, except for a required reviewer this report is " +
+        "wants; never hold mark_ready back to wait for a human, except for a listed reviewer this report is " +
         "waiting for.",
     )
   }
@@ -194,8 +194,8 @@ export function buildReadinessLines({
     }
     const markReady = inlineCode(`pr_monitor(action: "mark_ready", pr: "${targetKey(target)}")`)
     const nextStep =
-      snapshot.awaitingApprovalFrom.length > 0
-        ? "Finish any other work, then let the monitor wait for the approval; it is reported when it arrives. Use " +
+      snapshot.awaitingReviewFrom.length > 0
+        ? "Finish any other work, then let the monitor wait for the review; it is reported when it arrives. Use " +
           `${markReady} only when the user asks to go ahead without it.`
         : `Do more work until the PR is ready, or use ${markReady} if you believe nothing else is required.`
     lines.push(

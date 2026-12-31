@@ -25,8 +25,8 @@ export type MonitorConfig = WatchConfig & {
   readyLabel: string
   // Irreversible auto-merge opt-in from trusted config or an explicit environment override.
   autoMerge: boolean
-  // Logins whose approval of the head commit automatic readiness waits for, once they were asked to review.
-  requiredReviewers: readonly string[]
+  // Logins whose requested review automatic readiness waits for while it is pending.
+  waitForReviewers: readonly string[]
 }
 
 export const AUTO_MERGE_ENV = "SESORI_PR_MONITOR_AUTO_MERGE"
@@ -53,7 +53,7 @@ const DEFAULT_MONITOR_CONFIG: MonitorConfig = {
   idleReminderMinutes: 25,
   readyLabel: "agent-ready",
   autoMerge: false,
-  requiredReviewers: [],
+  waitForReviewers: [],
 }
 
 const DEFAULT_CLAUDE_CONFIG = {
@@ -154,7 +154,7 @@ function applyMonitorConfig(config: MonitorConfig, raw: unknown): void {
   if (typeof label === "string" && label.length > 0) config.readyLabel = label
   const autoMerge = record["autoMerge"]
   if (typeof autoMerge === "boolean") config.autoMerge = autoMerge
-  config.requiredReviewers = loginList(record, "requiredReviewers") ?? config.requiredReviewers
+  config.waitForReviewers = loginList(record, "waitForReviewers") ?? config.waitForReviewers
 }
 
 function resolveMonitorConfig(

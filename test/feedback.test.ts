@@ -18,7 +18,7 @@ function config(): MonitorConfig {
     flushOnCiFailure: true,
     readyLabel: "agent-ready",
     autoMerge: false,
-    requiredReviewers: [],
+    waitForReviewers: [],
     idleReminderMinutes: 0,
   }
 }

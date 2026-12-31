@@ -38,7 +38,7 @@ export type PrSnapshot = {
   reviews: ReviewInfo[] // latest review per reviewer (submitted only)
   reviewSummaries: CommentMeta[] // non-empty summaries plus comment-less changes-requested reviews
   pendingReviewers: string[] // requested, not yet reviewed
-  awaitingApprovalFrom: string[] // configured requiredReviewers who were asked and have not approved the head
+  awaitingReviewFrom: string[] // configured waitForReviewers whose requested review is pending
   reviewThreads: ReviewThreadInfo[]
   issueCommentsTotal: number // totalCount minus agent acknowledgements among fetched window
   issueComments: CommentMeta[] // includes agent acknowledgements (last 100 fetched)
@@ -91,16 +91,6 @@ query($owner: String!, $repo: String!, $number: Int!) {
         ... on Team { slug }
         ... on Bot { login }
       } } }
-      timelineItems(last: 100, itemTypes: [REVIEW_REQUESTED_EVENT, REVIEW_REQUEST_REMOVED_EVENT]) {
-        nodes {
-          __typename
-          ... on ReviewRequestedEvent { requestedReviewer { __typename ... on User { login } ... on Bot { login } } }
-          ... on ReviewRequestRemovedEvent { requestedReviewer { __typename ... on User { login } ... on Bot { login } } }
-        }
-      }
-      latestOpinionatedReviews(first: 100) {
-        nodes { author { login __typename } state commit { oid } }
-      }
       latestReviews(first: 50) {
         pageInfo { hasNextPage endCursor }
         nodes {
@@ -279,13 +269,13 @@ export async function fetchPrSnapshot(input: {
   target: Target
   ignoreTag: string | undefined
   selfLogin: string | undefined
-  requiredReviewers?: readonly string[]
+  waitForReviewers?: readonly string[]
 }): Promise<PrSnapshot> {
   const payload = await fetchPrPayload(input)
   return normalizeSnapshot(payload, {
     ignoreTag: input.ignoreTag,
     selfLogin: input.selfLogin,
-    requiredReviewers: input.requiredReviewers,
+    waitForReviewers: input.waitForReviewers,
   })
 }
 
@@ -374,27 +364,9 @@ function isReviewer(actor: RawActor, login: string): boolean {
   return actual !== undefined && (actual === login || (actor?.__typename === "Bot" && `${actual}[bot]` === login))
 }
 
-function reviewersAwaitingApproval(pr: any, requiredReviewers: readonly string[]): string[] {
-  const pending: RawActor[] = (pr.reviewRequests?.nodes ?? []).map((node: any) => node.requestedReviewer)
-  const requestEvents: any[] = pr.timelineItems?.nodes ?? []
-  // A later comment does not hide an approval here, while latestReviews would keep only that comment.
-  const opinions: any[] = pr.latestOpinionatedReviews?.nodes ?? []
-  return requiredReviewers.filter((login) => {
-    // A pending request always waits, also one made again after an approval.
-    if (pending.some((actor) => isReviewer(actor, login))) return true
-    // Submitting a review ends the request, so the history tells whether the reviewer was ever asked.
-    const lastRequest = requestEvents.findLast((event) => isReviewer(event.requestedReviewer, login))
-    if (lastRequest?.__typename !== "ReviewRequestedEvent") return false
-    return !opinions.some(
-      (review) =>
-        review.state === "APPROVED" && review.commit?.oid === pr.headRefOid && isReviewer(review.author, login),
-    )
-  })
-}
-
 export function normalizeSnapshot(
   payload: unknown,
-  opts: { ignoreTag: string | undefined; selfLogin: string | undefined; requiredReviewers?: readonly string[] },
+  opts: { ignoreTag: string | undefined; selfLogin: string | undefined; waitForReviewers?: readonly string[] },
 ): PrSnapshot {
   const rawPayload = payload as any
   const pr = rawPayload?.data?.repository?.pullRequest
@@ -490,7 +462,9 @@ export function normalizeSnapshot(
     reviews,
     reviewSummaries,
     pendingReviewers,
-    awaitingApprovalFrom: reviewersAwaitingApproval(pr, opts.requiredReviewers ?? []),
+    awaitingReviewFrom: (opts.waitForReviewers ?? []).filter((login) =>
+      (pr.reviewRequests?.nodes ?? []).some((node: any) => isReviewer(node.requestedReviewer, login)),
+    ),
     reviewThreads,
     issueCommentsTotal: Math.max(
       (pr.comments?.totalCount ?? issueNodes.length) - acknowledgementCount,
