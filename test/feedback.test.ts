@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import type { MonitorConfig } from "../core/config"
-import type { GhRunner } from "../core/github"
+import { type GhRunner, PollError } from "../core/github"
 import { MonitorSession } from "../runtime/monitor-session"
 import { MonitorAction } from "../runtime/tool"
 
@@ -83,13 +83,17 @@ function payload(): string {
   })
 }
 
-function harness(): { runGh: GhRunner; calls: string[][] } {
+function harness({ refuseReply = false } = {}): { runGh: GhRunner; calls: string[][] } {
   const calls: string[][] = []
   const runGh: GhRunner = async (args) => {
     calls.push(args)
     if (args[1] === "user") return "me\n"
-    if (args[1] === "graphql" && args.some((arg) => arg.includes("addPullRequestReviewThreadReply"))) {
-      return JSON.stringify({ data: { addPullRequestReviewThreadReply: { comment: { url: "https://x/thread-reply" } } } })
+    if (args.includes("thread=PRRT_open")) {
+      return JSON.stringify({ data: { node: { comments: { nodes: [{ databaseId: 41 }] } } } })
+    }
+    if (args[1] === "repos/o/r/pulls/7/comments/41/replies") {
+      if (refuseReply) throw new PollError("gh: Validation Failed (HTTP 422)", { httpStatus: 422 })
+      return "https://x/thread-reply\n"
     }
     if (args[1] === "graphql") return payload()
     if (args[1]?.endsWith("/issues/7/comments")) return "https://x/issue-comment\n"
@@ -124,7 +128,6 @@ test("reply prefixes thread replies once and posts PR comments without a thread"
   const threaded = await monitor.execute({ action: MonitorAction.reply, pr: "o/r#7", thread: "PRRT_open", body: "Fixed in abc" })
   assert.equal(threaded.text, "Replied on thread PRRT_open: https://x/thread-reply")
   assert.ok(calls.at(-1)?.includes(`body=${PREFIX} Fixed in abc`))
-  assert.ok(calls.at(-1)?.includes("thread=PRRT_open"))
 
   const comment = await monitor.execute({ action: MonitorAction.reply, pr: "o/r#7", body: `${PREFIX} Docs updated` })
   assert.equal(comment.text, "Posted a PR comment on o/r#7: https://x/issue-comment")
@@ -132,4 +135,10 @@ test("reply prefixes thread replies once and posts PR comments without a thread"
 
   const empty = await monitor.execute({ action: MonitorAction.reply, pr: "o/r#7", body: "  " })
   assert.equal(empty.text, "action 'reply' requires a non-empty body.")
+})
+
+test("a thread reply GitHub refuses is reported as not posted, and why", async () => {
+  const { runGh } = harness({ refuseReply: true })
+  const { text } = await session(runGh).execute({ action: MonitorAction.reply, pr: "o/r#7", thread: "PRRT_open", body: "Done" })
+  assert.match(text, /^Cannot reply on o\/r#7: not posted, because GitHub refused the reply .*unsubmitted draft review/)
 })

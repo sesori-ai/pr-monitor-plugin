@@ -729,7 +729,7 @@ async function postReply({
 }) {
   const text = body.startsWith(replyPrefix) ? body : `${replyPrefix} ${body}`;
   if (thread === void 0) {
-    const url2 = await runGh([
+    const url = await runGh([
       "api",
       `repos/${target.owner}/${target.repo}/issues/${target.number}/comments`,
       "-f",
@@ -737,21 +737,34 @@ async function postReply({
       "--jq",
       ".html_url"
     ]);
-    return `Posted a PR comment on ${targetKey(target)}: ${url2.trim()}`;
+    return `Posted a PR comment on ${targetKey(target)}: ${url.trim()}`;
   }
   const payload = parseGhPayload(await runGh([
     "api",
     "graphql",
     "-f",
-    "query=mutation($thread: ID!, $body: String!) { addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId: $thread, body: $body }) { comment { url } } }",
+    "query=query($thread: ID!) { node(id: $thread) { ... on PullRequestReviewThread { comments(first: 1) { nodes { databaseId } } } } }",
     "-f",
-    `thread=${thread}`,
-    "-f",
-    `body=${text}`
+    `thread=${thread}`
   ]));
-  const url = payload?.data?.addPullRequestReviewThreadReply?.comment?.url;
-  if (typeof url !== "string") throw new Error(`GitHub did not confirm the reply to thread ${thread}.`);
-  return `Replied on thread ${thread}: ${url}`;
+  const firstComment = payload?.data?.node?.comments?.nodes?.[0]?.databaseId;
+  if (typeof firstComment !== "number") throw new Error(`${thread} is not a review thread with comments.`);
+  try {
+    const url = await runGh([
+      "api",
+      `repos/${target.owner}/${target.repo}/pulls/${target.number}/comments/${firstComment}/replies`,
+      "-f",
+      `body=${text}`,
+      "--jq",
+      ".html_url"
+    ]);
+    return `Replied on thread ${thread}: ${url.trim()}`;
+  } catch (error) {
+    if (!(error instanceof PollError) || error.httpStatus !== 422) throw error;
+    throw new Error(
+      `not posted, because GitHub refused the reply (${error.message}). GitHub does this while the account has an unsubmitted draft review on the PR. If you sent several replies at once, try this one again. Otherwise ask the user to submit or discard their draft; do not do it yourself.`
+    );
+  }
 }
 
 // core/label.ts
