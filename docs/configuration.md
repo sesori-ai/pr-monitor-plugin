@@ -94,13 +94,17 @@ session any later makes its next request much more expensive, and 25 leaves a ma
 | Key | Default | What it does |
 |---|---:|---|
 | `ignoreCommentTag` | `<!-- pr-monitor:reply -->` | The prefix every agent-written GitHub reply must start with. |
-| `readyLabel` | `agent-ready` | The label added when the agent's work on a PR is done and removed when it is not. |
+| `readyLabel` | `agent-ready` | The label added when the agent's work on a PR is done and removed when it is not. Set to `false` to disable readiness and auto-merge. |
 | `autoMerge` | `false` | Make one squash-merge attempt after PR Monitor marks the PR ready itself. See [auto-merge](#auto-merge). |
 | `waitForReviewers` | `[]` | GitHub logins whose requested review to wait for before the ready label and auto-merge. See [waiting for reviewers](#waiting-for-reviewers). |
 
 The reply prefix has to be the very first text in a comment from the monitoring account. A comment without it
 counts as human feedback. Comments with it do not count as new activity, but they do count as proof that feedback
 was answered.
+
+To monitor without writing readiness labels, set `"readyLabel": false` in the global or project config.
+Reports still include CI, reviews, and comments. Existing labels are left untouched; `mark_ready` and
+`unmark_ready` are unavailable. Auto-merge cannot run in this mode, even if enabled elsewhere.
 
 ### Waiting for reviewers
 

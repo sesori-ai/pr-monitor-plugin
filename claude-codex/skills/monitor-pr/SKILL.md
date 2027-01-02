@@ -71,6 +71,10 @@ GitHub account; an unprefixed local-account comment is therefore human feedback.
 
 ## Assess the initial report, including after a restart
 
+If the start result or report says readiness is disabled (`readyLabel: false`),
+continue handling feedback and CI, but do not call `mark_ready`, `unmark_ready`,
+or enable auto-merge. The readiness instructions below only apply when enabled.
+
 Startup normally observes the existing label without automatically adding it.
 When the report says auto-merge is enabled, startup instead removes
 a pre-existing ready label as a safety reset. The start result and, when startup

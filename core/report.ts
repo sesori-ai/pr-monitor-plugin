@@ -166,12 +166,13 @@ export function buildReadinessLines({
 }: {
   target: Target
   snapshot: PrSnapshot
-  readyLabel: string
+  readyLabel: string | false
   replyPrefix: string
   readinessError?: string
   autoMergeEnabled?: boolean
   autoMergeNotice?: string
 }): string[] {
+  if (readyLabel === false) return ["- Ready: DISABLED — readiness labeling and auto-merge are off."]
   const ready = hasReadyLabel(snapshot, readyLabel)
   const lines = [
     ready
@@ -212,7 +213,7 @@ export function buildIdleReminder(
   snapshot: PrSnapshot,
   opts: {
     idleMinutes: number
-    readyLabel?: string
+    readyLabel?: string | false
     replyPrefix?: string
     readinessError?: string
     autoMergeEnabled?: boolean
@@ -238,7 +239,7 @@ export function buildIdleReminder(
       autoMergeEnabled: opts.autoMergeEnabled,
     }),
   ]
-  if (opts.autoMergeEnabled === true && hasReadyLabel(snapshot, readyLabel)) {
+  if (readyLabel !== false && opts.autoMergeEnabled === true && hasReadyLabel(snapshot, readyLabel)) {
     lines.push(
       "- Required next step: the PR is ready with auto-merge on but is still open, so the merge did not go " +
         "through. Find out why (checks, required reviews, branch protection, conflicts), fix what you can and call " +
@@ -256,7 +257,7 @@ export function buildReport(
     baselineMs: number
     baselineSnapshot?: PrSnapshot
     forcedHoldMinutes?: number
-    readyLabel?: string
+    readyLabel?: string | false
     replyPrefix?: string
     readinessError?: string
     autoMergeEnabled?: boolean

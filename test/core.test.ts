@@ -2015,7 +2015,8 @@ test("an idle open PR gets a reminder after the delay and another one delay late
   assert.match(reminder, /^\[PR Monitor\] \[sesori\/example#42\]\(.*\) — "test PR" — idle reminder/)
   assert.match(reminder, /no PR activity and no report for 25m/)
   assert.match(reminder, /- CI: passing \(1\/1\)/)
-  assert.match(reminder, /mark_ready/)
+  assert.match(reminder, /Ready: DISABLED/)
+  assert.doesNotMatch(reminder, /mark_ready/)
 
   harness.advance(24 * MINUTE)
   await harness.watch.tick()

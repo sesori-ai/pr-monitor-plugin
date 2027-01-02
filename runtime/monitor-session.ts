@@ -424,11 +424,13 @@ export class MonitorSession<TConfig extends MonitorConfig> {
     const raced = this.watches.get(key)
     if (raced) return { text: `Already monitoring ${displayKey} in this session.\n${raced.watch.statusLine()}` }
 
+    const readyLabel = config.readyLabel
+    const autoMergeEnabled = readyLabel !== false && config.autoMerge
     let startupNotice: string | undefined
-    if (config.autoMerge && hasReadyLabel(initial, config.readyLabel)) {
+    if (readyLabel !== false && autoMergeEnabled && hasReadyLabel(initial, readyLabel)) {
       try {
         const reset = this.trackStartupMutation({
-          mutation: () => removeReadyLabel(this.deps.runGh, target, config.readyLabel),
+          mutation: () => removeReadyLabel(this.deps.runGh, target, readyLabel),
         })
         const drained = reset.then(
           () => undefined,
@@ -443,12 +445,12 @@ export class MonitorSession<TConfig extends MonitorConfig> {
         return {
           text:
             `Cannot start monitor for ${displayKey}: auto-merge is enabled but the pre-existing ready label ` +
-            `"${config.readyLabel}" could not be removed (${(error as Error).message}).`,
+            `"${readyLabel}" could not be removed (${(error as Error).message}).`,
         }
       }
-      initial = withReadyLabel(initial, config.readyLabel, false)
+      initial = withReadyLabel(initial, readyLabel, false)
       startupNotice =
-        `pre-existing ready label "${config.readyLabel}" was removed because auto-merge is enabled. ` +
+        `pre-existing ready label "${readyLabel}" was removed because auto-merge is enabled. ` +
         "Reassess the current head and call mark_ready once it is ready; that action squash-merges it, as intended."
       if (this.lifecycleGeneration !== lifecycleGeneration) {
         return {
@@ -489,17 +491,17 @@ export class MonitorSession<TConfig extends MonitorConfig> {
             this.notifyWatchChanged({ type: WatchChangeType.stopped, target, config })
           }
         },
-        readiness: {
-          label: config.readyLabel,
+        readiness: readyLabel === false ? undefined : {
+          label: readyLabel,
           replyPrefix: config.ignoreCommentTag ?? "<!-- pr-monitor:reply -->",
           change: (ready) =>
             ready
-              ? addReadyLabel(this.deps.runGh, target, config.readyLabel)
-              : removeReadyLabel(this.deps.runGh, target, config.readyLabel),
+              ? addReadyLabel(this.deps.runGh, target, readyLabel)
+              : removeReadyLabel(this.deps.runGh, target, readyLabel),
           onChanged: (ready, mergeStuck) =>
             this.notifyReadyChanged({ target, ready, watched: true, mergeStuck, config }),
         },
-        autoMerge: this.autoMergeDeps({ target, enabled: config.autoMerge }),
+        autoMerge: this.autoMergeDeps({ target, enabled: autoMergeEnabled }),
         startupNotice,
       },
     })
@@ -532,7 +534,9 @@ export class MonitorSession<TConfig extends MonitorConfig> {
     }
 
     this.deps.log(`started monitoring ${displayKey}`)
-    const autoMergeNotice = config.autoMerge ? ` Auto-merge enabled: ${AUTO_MERGE_GUIDANCE}` : ""
+    const autoMergeNotice = readyLabel === false
+      ? " Readiness labeling and auto-merge are disabled by readyLabel: false."
+      : autoMergeEnabled ? ` Auto-merge enabled: ${AUTO_MERGE_GUIDANCE}` : ""
     const resetNotice = startupNotice === undefined ? "" : ` Startup safety reset: ${startupNotice}`
     return {
       text: `Started monitoring ${displayKey} — "${initial.title}".${autoMergeNotice}${resetNotice}`,
@@ -616,6 +620,9 @@ export class MonitorSession<TConfig extends MonitorConfig> {
     try {
       const watchedEntry = this.watches.get(key)
       if (watchedEntry !== undefined) {
+        if (watchedEntry.config.readyLabel === false) {
+          return { text: `Readiness labeling is disabled for ${displayKey} by readyLabel: false.` }
+        }
         const text = await watchedEntry.watch.manualSetReady(ready)
         return {
           text,
@@ -650,6 +657,9 @@ export class MonitorSession<TConfig extends MonitorConfig> {
       }
     }
     const displayKey = targetKey(entry.watch.target)
+    if (autoMerge && entry.config.readyLabel === false) {
+      return { text: `Cannot enable auto-merge for ${displayKey}: readiness labeling is disabled by readyLabel: false.` }
+    }
     try {
       const text = await entry.watch.setAutoMerge(this.autoMergeDeps({ target: entry.watch.target, enabled: autoMerge }))
       // PrWatch owns the live auto-merge choice; entry.config stays the start-time config.
@@ -669,13 +679,17 @@ export class MonitorSession<TConfig extends MonitorConfig> {
     loadConfig: () => Promise<TConfig>
   }): Promise<MonitorActionResult<TConfig>> {
     const config = await loadConfig()
+    const readyLabel = config.readyLabel
+    if (readyLabel === false) {
+      return { text: `Readiness labeling is disabled for ${targetKey(target)} by readyLabel: false.` }
+    }
     const acceptedPullRequest = ready && config.autoMerge
       ? await getAutoMergePullRequest({ runGh: this.deps.runGh, target })
       : undefined
     let effectiveReady = ready
     let text = ready
-      ? await addReadyLabel(this.deps.runGh, target, config.readyLabel)
-      : await removeReadyLabel(this.deps.runGh, target, config.readyLabel)
+      ? await addReadyLabel(this.deps.runGh, target, readyLabel)
+      : await removeReadyLabel(this.deps.runGh, target, readyLabel)
     if (acceptedPullRequest !== undefined) {
       let revalidatedPullRequest: AutoMergePullRequest | undefined
       try {
@@ -683,7 +697,7 @@ export class MonitorSession<TConfig extends MonitorConfig> {
       } catch (error) {
         const withdrawal = await this.withdrawUnsafeStandaloneReadiness({
           target,
-          config,
+          readyLabel,
           reason:
             "the accepted head could not be revalidated after labeling " +
             `(${error instanceof Error ? error.message : String(error)})`,
@@ -694,7 +708,7 @@ export class MonitorSession<TConfig extends MonitorConfig> {
       if (revalidatedPullRequest !== undefined && revalidatedPullRequest.headSha !== acceptedPullRequest.headSha) {
         const withdrawal = await this.withdrawUnsafeStandaloneReadiness({
           target,
-          config,
+          readyLabel,
           reason:
             `the PR head changed from ${acceptedPullRequest.headSha} to ${revalidatedPullRequest.headSha} ` +
             "while readiness was being applied",
@@ -712,7 +726,7 @@ export class MonitorSession<TConfig extends MonitorConfig> {
           if (error instanceof AutoMergeHeadChangedError) {
             const withdrawal = await this.withdrawUnsafeStandaloneReadiness({
               target,
-              config,
+              readyLabel,
               reason: error.message,
             })
             effectiveReady = !withdrawal.removed
@@ -731,22 +745,22 @@ export class MonitorSession<TConfig extends MonitorConfig> {
 
   private async withdrawUnsafeStandaloneReadiness({
     target,
-    config,
+    readyLabel,
     reason,
   }: {
     target: Target
-    config: TConfig
+    readyLabel: string
     reason: string
   }): Promise<{ text: string; removed: boolean }> {
     const canceled = `Auto-merge canceled because ${reason}.`
     try {
-      const removed = await removeReadyLabel(this.deps.runGh, target, config.readyLabel)
+      const removed = await removeReadyLabel(this.deps.runGh, target, readyLabel)
       return { text: `${canceled} ${removed}`, removed: true }
     } catch (error) {
       this.deps.log(`unsafe standalone readiness cleanup failed for ${targetKey(target)}: ${error}`)
       return {
         text:
-          `${canceled} WARNING: label "${config.readyLabel}" could not be removed ` +
+          `${canceled} WARNING: label "${readyLabel}" could not be removed ` +
           `(${error instanceof Error ? error.message : String(error)}); remove it manually before reassessing the PR.`,
         removed: false,
       }

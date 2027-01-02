@@ -47,9 +47,9 @@ export function buildMonitorToolDescription({
   return (
     "Monitor a GitHub PR in the background. Detects head changes, CI conclusions, reviews, inline/issue comments " +
     "(including follow-ups on existing or resolved threads), mergeability changes, and merge/close. Activity is " +
-    `aggregated with a rolling debounce; ${delivery} Reports never include comment bodies. Every report states ` +
-    "whether the configured ready label is present and tells the agent to keep working or manually mark ready when " +
-    "judgment says no action remains. Startup reports normally observe the existing label; when autoMerge is " +
+    `aggregated with a rolling debounce; ${delivery} Reports never include comment bodies. With readyLabel: false, ` +
+    "continue monitoring but do not use mark_ready, unmark_ready, or auto-merge. Otherwise reports state whether " +
+    "the configured ready label is present and when to mark ready. Startup reports normally observe the existing label; when autoMerge is " +
     "enabled by trusted config, SESORI_PR_MONITOR_AUTO_MERGE=true, or the start autoMerge argument, start removes a pre-existing ready label and " +
     "requires fresh assessment. " +
     "Assess current-head checks, automated reviews and feedback immediately, including after restarting a monitor. " +
