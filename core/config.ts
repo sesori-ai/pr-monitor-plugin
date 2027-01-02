@@ -21,8 +21,8 @@ export type WatchConfig = {
 }
 
 export type MonitorConfig = WatchConfig & {
-  // Label the mark_ready action applies to a PR on GitHub.
-  readyLabel: string
+  // Label used for readiness on GitHub; false disables readiness and auto-merge.
+  readyLabel: string | false
   // Irreversible auto-merge opt-in from trusted config or an explicit environment override.
   autoMerge: boolean
   // Logins whose requested review automatic readiness waits for while it is pending.
@@ -151,7 +151,7 @@ function applyMonitorConfig(config: MonitorConfig, raw: unknown): void {
   const flushOnCiFailure = record["flushOnCiFailure"]
   if (typeof flushOnCiFailure === "boolean") config.flushOnCiFailure = flushOnCiFailure
   const label = record["readyLabel"]
-  if (typeof label === "string" && label.length > 0) config.readyLabel = label
+  if (label === false || (typeof label === "string" && label.length > 0)) config.readyLabel = label
   const autoMerge = record["autoMerge"]
   if (typeof autoMerge === "boolean") config.autoMerge = autoMerge
   config.waitForReviewers = loginList(record, "waitForReviewers") ?? config.waitForReviewers

@@ -300,6 +300,68 @@ test("invalid JSON candidates are logged and fall through without discarding glo
   }
 })
 
+test("a project can disable the global readiness label without affecting other repos", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "pr-monitor-no-label-"))
+  const globalPath = join(directory, "global.json")
+  const projectPath = join(directory, ".pr-monitor.json")
+  try {
+    await writeFile(globalPath, JSON.stringify({ readyLabel: "custom-ready" }))
+    await writeFile(projectPath, JSON.stringify({ readyLabel: false }))
+    const load = (paths: string[]) =>
+      loadMonitorConfig({ paths, globalPaths: [globalPath], environment: {}, log: () => {} })
+    assert.equal((await load([projectPath])).readyLabel, false)
+    assert.equal((await load([])).readyLabel, "custom-ready")
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("disabled readiness keeps reports but cannot write labels or auto-merge", async () => {
+  const calls: string[][] = []
+  const channel = channelHarness()
+  const timers = timerHarness()
+  let mergeable: PrSnapshot["mergeable"] = "CONFLICTING"
+  let labels = ["agent-ready"]
+  const session = new MonitorSession({
+    runGh: async (args) => {
+      calls.push(args)
+      assert.deepEqual(args.slice(0, 2), ["api", "graphql"])
+      return payload({ mergeable, labels })
+    },
+    loadConfig: async () => config({ readyLabel: false, autoMerge: true, announceOnStart: true }),
+    log: () => {},
+    schedule: timers.schedule,
+    cancel: timers.cancel,
+  })
+  const pr = "sesori/example#42"
+  const start = await session.execute({ action: MonitorAction.start, pr, autoMerge: true, start: startOptions(channel) })
+  assert.match(start.text, /auto-merge are disabled/)
+  assert.match(channel.delivered[0]!, /Ready: DISABLED/)
+  assert.match(channel.delivered[0]!, /Labels: agent-ready/)
+  assert.doesNotMatch(channel.delivered[0]!, /mark_ready|Startup\/restart assessment/)
+  for (const action of [MonitorAction.markReady, MonitorAction.unmarkReady]) {
+    assert.match((await session.execute({ action, pr })).text, /readiness labeling is disabled/i)
+  }
+  assert.match(
+    (await session.execute({ action: MonitorAction.setAutoMerge, pr, autoMerge: true })).text,
+    /Cannot enable auto-merge/,
+  )
+
+  mergeable = "MERGEABLE"
+  labels = []
+  const report = await session.execute({ action: MonitorAction.flush, pr })
+  assert.match(report.text, /Mergeable: MERGEABLE/)
+  assert.match(report.text, /Ready: DISABLED/)
+  assert.doesNotMatch(report.text, /Labels: agent-ready/)
+  assert.doesNotMatch(report.text, /mark_ready/)
+
+  await session.stopAll({})
+  for (const action of [MonitorAction.markReady, MonitorAction.unmarkReady]) {
+    assert.match((await session.execute({ action, pr })).text, /readiness labeling is disabled/i)
+  }
+  assert.deepEqual(calls.map((args) => args.slice(0, 2)), [["api", "graphql"], ["api", "graphql"]])
+})
+
 test("global config path follows XDG_CONFIG_HOME with a home fallback", () => {
   assert.equal(
     globalMonitorConfigPath({ environment: {}, homeDirectory: join("root", "home") }),

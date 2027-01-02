@@ -621,7 +621,7 @@ export class PrWatch {
     if (idleMs < delayMinutes * 60_000) return
     const reminder = buildIdleReminder(this.target, snapshot, {
       idleMinutes: Math.round(idleMs / 60_000),
-      readyLabel: readiness?.label,
+      readyLabel: readiness?.label ?? false,
       replyPrefix: readiness?.replyPrefix,
       readinessError: this.readinessError,
       autoMergeEnabled: this.autoMerge !== undefined,
@@ -827,13 +827,13 @@ export class PrWatch {
       baselineMs,
       baselineSnapshot,
       forcedHoldMinutes,
-      readyLabel: readiness?.label,
+      readyLabel: readiness?.label ?? false,
       replyPrefix: readiness?.replyPrefix,
       readinessError: this.readinessError,
       autoMergeEnabled: this.autoMerge !== undefined,
       autoMergeNotice: this.autoMergeNotice,
     })
-    if (!this.initialAnnouncementPending || this.snapshot?.state !== "OPEN") return report
+    if (readiness === undefined || !this.initialAnnouncementPending || this.snapshot?.state !== "OPEN") return report
     const startupNotice = this.deps.startupNotice === undefined
       ? ""
       : `\n- Startup safety reset: ${this.deps.startupNotice}`

@@ -36780,7 +36780,7 @@ function applyMonitorConfig(config2, raw) {
   const flushOnCiFailure = record2["flushOnCiFailure"];
   if (typeof flushOnCiFailure === "boolean") config2.flushOnCiFailure = flushOnCiFailure;
   const label = record2["readyLabel"];
-  if (typeof label === "string" && label.length > 0) config2.readyLabel = label;
+  if (label === false || typeof label === "string" && label.length > 0) config2.readyLabel = label;
   const autoMerge = record2["autoMerge"];
   if (typeof autoMerge === "boolean") config2.autoMerge = autoMerge;
   config2.waitForReviewers = loginList(record2, "waitForReviewers") ?? config2.waitForReviewers;
@@ -37828,6 +37828,7 @@ function buildReadinessLines({
   autoMergeEnabled = false,
   autoMergeNotice
 }) {
+  if (readyLabel === false) return ["- Ready: DISABLED \u2014 readiness labeling and auto-merge are off."];
   const ready = hasReadyLabel(snapshot, readyLabel);
   const lines = [
     ready ? `- Ready: YES \u2014 label "${readyLabel}" is present.` : `- Ready: NO \u2014 label "${readyLabel}" is absent.`
@@ -37872,7 +37873,7 @@ function buildIdleReminder(target, snapshot, opts) {
       autoMergeEnabled: opts.autoMergeEnabled
     })
   ];
-  if (opts.autoMergeEnabled === true && hasReadyLabel(snapshot, readyLabel)) {
+  if (readyLabel !== false && opts.autoMergeEnabled === true && hasReadyLabel(snapshot, readyLabel)) {
     lines.push(
       `- Required next step: the PR is ready with auto-merge on but is still open, so the merge did not go through. Find out why (checks, required reviews, branch protection, conflicts), fix what you can and call ${inlineCode(`pr_monitor(action: "mark_ready", pr: "${targetKey(target)}")`)} to retry the merge, or tell the user what blocks it.`
     );
@@ -38422,7 +38423,7 @@ ${autoMerge}`;
     if (idleMs < delayMinutes * 6e4) return;
     const reminder = buildIdleReminder(this.target, snapshot, {
       idleMinutes: Math.round(idleMs / 6e4),
-      readyLabel: readiness?.label,
+      readyLabel: readiness?.label ?? false,
       replyPrefix: readiness?.replyPrefix,
       readinessError: this.readinessError,
       autoMergeEnabled: this.autoMerge !== void 0
@@ -38584,13 +38585,13 @@ ${autoMerge}`;
       baselineMs,
       baselineSnapshot,
       forcedHoldMinutes,
-      readyLabel: readiness?.label,
+      readyLabel: readiness?.label ?? false,
       replyPrefix: readiness?.replyPrefix,
       readinessError: this.readinessError,
       autoMergeEnabled: this.autoMerge !== void 0,
       autoMergeNotice: this.autoMergeNotice
     });
-    if (!this.initialAnnouncementPending || this.snapshot?.state !== "OPEN") return report;
+    if (readiness === void 0 || !this.initialAnnouncementPending || this.snapshot?.state !== "OPEN") return report;
     const startupNotice = this.deps.startupNotice === void 0 ? "" : `
 - Startup safety reset: ${this.deps.startupNotice}`;
     return report + startupNotice + "\n- Startup/restart assessment: inspect the current head's checks, expected automated reviews, and existing feedback now. If already settled with nothing left to do and no listed review awaited, call mark_ready without waiting for a new event. Empty results after creation or a fresh push do not prove readiness; PR age alone is insufficient.";
@@ -38629,14 +38630,14 @@ var MONITOR_ACTION_VALUES = [
 ];
 var THREAD_PARAM_DESCRIPTION = "reply only. Review thread id from feedback (e.g. PRRT_...); omit it to post a PR comment instead.";
 var BODY_PARAM_DESCRIPTION = "reply only. Reply text; the configured reply prefix is added automatically.";
-var AUTO_MERGE_PARAM_DESCRIPTION = "start and set_auto_merge only. Explicitly enable (true) or disable (false) auto-merge for this monitor, overriding autoMerge config and SESORI_PR_MONITOR_AUTO_MERGE. Set it only when the user asks to enable or disable auto-merge; omit it on start otherwise so configuration decides. Required for set_auto_merge.";
+var AUTO_MERGE_PARAM_DESCRIPTION = "start and set_auto_merge only. Explicitly enable (true) or disable (false) auto-merge for this monitor, overriding autoMerge config and SESORI_PR_MONITOR_AUTO_MERGE when readiness labeling is enabled. Set it only when the user asks to enable or disable auto-merge; omit it on start otherwise so configuration decides. Required for set_auto_merge.";
 function buildMonitorToolDescription({
   delivery,
   configPath,
   lifecycle,
   waiting
 }) {
-  return `Monitor a GitHub PR in the background. Detects head changes, CI conclusions, reviews, inline/issue comments (including follow-ups on existing or resolved threads), mergeability changes, and merge/close. Activity is aggregated with a rolling debounce; ${delivery} Reports never include comment bodies. Every report states whether the configured ready label is present and tells the agent to keep working or manually mark ready when judgment says no action remains. Startup reports normally observe the existing label; when autoMerge is enabled by trusted config, SESORI_PR_MONITOR_AUTO_MERGE=true, or the start autoMerge argument, start removes a pre-existing ready label and requires fresh assessment. Assess current-head checks, automated reviews and feedback immediately, including after restarting a monitor. Mark an already-settled PR ready without waiting for a new event, but never infer readiness from empty results after creation or a fresh push. On later activity, the monitor automatically adds readiness when CI is passing (or absent), mergeability is definite, every feedback channel ends in a correctly prefixed local-account reply, and no requested review from a waitForReviewers login is pending. While a report says "waiting for <login>'s review", call mark_ready only when the user asks to go ahead without it. It withdraws readiness on later commits, relevant comments, CI regression, or conflict. A newly failing check (when flushOnCiFailure is enabled), readiness withdrawal, merge conflict, or terminal state skips debounce. The monitor owns all polling and notifications arrive automatically. NEVER create sleeps, delayed or scheduled jobs, background polling loops, repeated \`gh pr checks\`, or routine status/flush calls while waiting. ${waiting} Actions: start (watch one PR), stop (stop one or all), flush (on-demand full report; never routine after a delivered report), status (list this session's monitors), mark_ready (unconditionally accept current state and add the configured ready label), and unmark_ready (remove it now; automation may restore it after a later clean assessment), and set_auto_merge (turn auto-merge on or off for an active monitor on explicit user request; enabling it on an already-ready PR removes the label so the current head is reassessed), feedback (fetch the bodies of every thread, PR comment and review summary still awaiting a reply), and reply (post a prefixed reply to a review thread, or a PR comment when thread is omitted). The ready label means the agent's work is done; without auto-merge a human reviews next. With autoMerge enabled, the user has chosen to merge without waiting for human review: automatic readiness and mark_ready make one squash-merge attempt for the accepted head using only the PR title, so call mark_ready as soon as nothing is left to do and never hold it back to wait for a human, except for such a listed reviewer. Rejected or unknown outcomes keep readiness and are not retried automatically, while a changed head cancels standalone readiness. Ready, feedback and reply actions do not require an active monitor. The PR must be \`owner/repo#123\` or a full URL; \`all\` is allowed only for stop/flush. Global tuning lives in ~/.config/pr-monitor/config.json; ${configPath} overrides it. An explicit SESORI_PR_MONITOR_AUTO_MERGE environment value overrides autoMerge config; the start autoMerge argument overrides both for that monitor and must be set only on explicit user request, as must set_auto_merge. ${lifecycle}`;
+  return `Monitor a GitHub PR in the background. Detects head changes, CI conclusions, reviews, inline/issue comments (including follow-ups on existing or resolved threads), mergeability changes, and merge/close. Activity is aggregated with a rolling debounce; ${delivery} Reports never include comment bodies. All readiness and auto-merge instructions below apply only when readiness labeling is enabled. If the start result or report says readiness is disabled (readyLabel: false), continue monitoring but do not call mark_ready or unmark_ready, or enable auto-merge. Otherwise reports state whether the configured ready label is present and when to mark ready. Startup reports normally observe the existing label; when autoMerge is enabled by trusted config, SESORI_PR_MONITOR_AUTO_MERGE=true, or the start autoMerge argument, start removes a pre-existing ready label and requires fresh assessment. Assess current-head checks, automated reviews and feedback immediately, including after restarting a monitor. Mark an already-settled PR ready without waiting for a new event, but never infer readiness from empty results after creation or a fresh push. On later activity, the monitor automatically adds readiness when CI is passing (or absent), mergeability is definite, every feedback channel ends in a correctly prefixed local-account reply, and no requested review from a waitForReviewers login is pending. While a report says "waiting for <login>'s review", call mark_ready only when the user asks to go ahead without it. It withdraws readiness on later commits, relevant comments, CI regression, or conflict. A newly failing check (when flushOnCiFailure is enabled), readiness withdrawal, merge conflict, or terminal state skips debounce. The monitor owns all polling and notifications arrive automatically. NEVER create sleeps, delayed or scheduled jobs, background polling loops, repeated \`gh pr checks\`, or routine status/flush calls while waiting. ${waiting} Actions: start (watch one PR), stop (stop one or all), flush (on-demand full report; never routine after a delivered report), status (list this session's monitors), feedback (fetch the bodies of every thread, PR comment and review summary still awaiting a reply), and reply (post a prefixed reply to a review thread, or a PR comment when thread is omitted). With readiness labeling enabled, mark_ready (unconditionally accept current state and add the configured ready label), unmark_ready (remove it now; automation may restore it after a later clean assessment), and set_auto_merge (turn auto-merge on or off for an active monitor on explicit user request; enabling it on an already-ready PR removes the label so the current head is reassessed) are also available. The ready label means the agent's work is done; without auto-merge a human reviews next. With autoMerge enabled, the user has chosen to merge without waiting for human review: automatic readiness and mark_ready make one squash-merge attempt for the accepted head using only the PR title, so call mark_ready as soon as nothing is left to do and never hold it back to wait for a human, except for such a listed reviewer. Rejected or unknown outcomes keep readiness and are not retried automatically, while a changed head cancels standalone readiness. Ready, feedback and reply actions do not require an active monitor. The PR must be \`owner/repo#123\` or a full URL; \`all\` is allowed only for stop/flush. Global tuning lives in ~/.config/pr-monitor/config.json; ${configPath} overrides it. An explicit SESORI_PR_MONITOR_AUTO_MERGE environment value overrides autoMerge config; the start autoMerge argument overrides both for that monitor and must be set only on explicit user request, as must set_auto_merge. ${lifecycle}`;
 }
 
 // runtime/monitor-session.ts
@@ -38901,11 +38902,13 @@ ${existing.watch.statusLine()}` };
     const raced = this.watches.get(key);
     if (raced) return { text: `Already monitoring ${displayKey} in this session.
 ${raced.watch.statusLine()}` };
+    const readyLabel = config2.readyLabel;
+    const autoMergeEnabled = readyLabel !== false && config2.autoMerge;
     let startupNotice;
-    if (config2.autoMerge && hasReadyLabel(initial, config2.readyLabel)) {
+    if (readyLabel !== false && autoMergeEnabled && hasReadyLabel(initial, readyLabel)) {
       try {
         const reset = this.trackStartupMutation({
-          mutation: () => removeReadyLabel(this.deps.runGh, target, config2.readyLabel)
+          mutation: () => removeReadyLabel(this.deps.runGh, target, readyLabel)
         });
         const drained = reset.then(
           () => void 0,
@@ -38918,11 +38921,11 @@ ${raced.watch.statusLine()}` };
         await reset;
       } catch (error62) {
         return {
-          text: `Cannot start monitor for ${displayKey}: auto-merge is enabled but the pre-existing ready label "${config2.readyLabel}" could not be removed (${error62.message}).`
+          text: `Cannot start monitor for ${displayKey}: auto-merge is enabled but the pre-existing ready label "${readyLabel}" could not be removed (${error62.message}).`
         };
       }
-      initial = withReadyLabel(initial, config2.readyLabel, false);
-      startupNotice = `pre-existing ready label "${config2.readyLabel}" was removed because auto-merge is enabled. Reassess the current head and call mark_ready once it is ready; that action squash-merges it, as intended.`;
+      initial = withReadyLabel(initial, readyLabel, false);
+      startupNotice = `pre-existing ready label "${readyLabel}" was removed because auto-merge is enabled. Reassess the current head and call mark_ready once it is ready; that action squash-merges it, as intended.`;
       if (this.lifecycleGeneration !== lifecycleGeneration) {
         return {
           text: `Monitor session ended while ${displayKey} was starting. ${startupNotice} No active monitor remains.`
@@ -38957,13 +38960,13 @@ ${resetRace.watch.statusLine()}` };
             this.notifyWatchChanged({ type: "stopped" /* stopped */, target, config: config2 });
           }
         },
-        readiness: {
-          label: config2.readyLabel,
+        readiness: readyLabel === false ? void 0 : {
+          label: readyLabel,
           replyPrefix: config2.ignoreCommentTag ?? "<!-- pr-monitor:reply -->",
-          change: (ready) => ready ? addReadyLabel(this.deps.runGh, target, config2.readyLabel) : removeReadyLabel(this.deps.runGh, target, config2.readyLabel),
+          change: (ready) => ready ? addReadyLabel(this.deps.runGh, target, readyLabel) : removeReadyLabel(this.deps.runGh, target, readyLabel),
           onChanged: (ready, mergeStuck) => this.notifyReadyChanged({ target, ready, watched: true, mergeStuck, config: config2 })
         },
-        autoMerge: this.autoMergeDeps({ target, enabled: config2.autoMerge }),
+        autoMerge: this.autoMergeDeps({ target, enabled: autoMergeEnabled }),
         startupNotice
       }
     });
@@ -38992,7 +38995,7 @@ ${resetRace.watch.statusLine()}` };
       void watch.initializeReadiness();
     }
     this.deps.log(`started monitoring ${displayKey}`);
-    const autoMergeNotice = config2.autoMerge ? ` Auto-merge enabled: ${AUTO_MERGE_GUIDANCE}` : "";
+    const autoMergeNotice = readyLabel === false ? " Readiness labeling and auto-merge are disabled by readyLabel: false." : autoMergeEnabled ? ` Auto-merge enabled: ${AUTO_MERGE_GUIDANCE}` : "";
     const resetNotice = startupNotice === void 0 ? "" : ` Startup safety reset: ${startupNotice}`;
     return {
       text: `Started monitoring ${displayKey} \u2014 "${initial.title}".${autoMergeNotice}${resetNotice}`,
@@ -39063,6 +39066,9 @@ ${resetRace.watch.statusLine()}` };
     try {
       const watchedEntry = this.watches.get(key);
       if (watchedEntry !== void 0) {
+        if (watchedEntry.config.readyLabel === false) {
+          return { text: `Readiness labeling is disabled for ${displayKey} by readyLabel: false.` };
+        }
         const text = await watchedEntry.watch.manualSetReady(ready);
         return {
           text,
@@ -39093,6 +39099,9 @@ ${resetRace.watch.statusLine()}` };
       };
     }
     const displayKey = targetKey(entry.watch.target);
+    if (autoMerge && entry.config.readyLabel === false) {
+      return { text: `Cannot enable auto-merge for ${displayKey}: readiness labeling is disabled by readyLabel: false.` };
+    }
     try {
       const text = await entry.watch.setAutoMerge(this.autoMergeDeps({ target: entry.watch.target, enabled: autoMerge }));
       return { text: autoMerge ? `${text} With auto-merge on, ${AUTO_MERGE_GUIDANCE}` : text };
@@ -39106,9 +39115,13 @@ ${resetRace.watch.statusLine()}` };
     loadConfig
   }) {
     const config2 = await loadConfig();
+    const readyLabel = config2.readyLabel;
+    if (readyLabel === false) {
+      return { text: `Readiness labeling is disabled for ${targetKey(target)} by readyLabel: false.` };
+    }
     const acceptedPullRequest = ready && config2.autoMerge ? await getAutoMergePullRequest({ runGh: this.deps.runGh, target }) : void 0;
     let effectiveReady = ready;
-    let text = ready ? await addReadyLabel(this.deps.runGh, target, config2.readyLabel) : await removeReadyLabel(this.deps.runGh, target, config2.readyLabel);
+    let text = ready ? await addReadyLabel(this.deps.runGh, target, readyLabel) : await removeReadyLabel(this.deps.runGh, target, readyLabel);
     if (acceptedPullRequest !== void 0) {
       let revalidatedPullRequest;
       try {
@@ -39116,7 +39129,7 @@ ${resetRace.watch.statusLine()}` };
       } catch (error62) {
         const withdrawal = await this.withdrawUnsafeStandaloneReadiness({
           target,
-          config: config2,
+          readyLabel,
           reason: `the accepted head could not be revalidated after labeling (${error62 instanceof Error ? error62.message : String(error62)})`
         });
         effectiveReady = !withdrawal.removed;
@@ -39126,7 +39139,7 @@ ${withdrawal.text}`;
       if (revalidatedPullRequest !== void 0 && revalidatedPullRequest.headSha !== acceptedPullRequest.headSha) {
         const withdrawal = await this.withdrawUnsafeStandaloneReadiness({
           target,
-          config: config2,
+          readyLabel,
           reason: `the PR head changed from ${acceptedPullRequest.headSha} to ${revalidatedPullRequest.headSha} while readiness was being applied`
         });
         effectiveReady = !withdrawal.removed;
@@ -39144,7 +39157,7 @@ ${await squashMergePullRequest({
           if (error62 instanceof AutoMergeHeadChangedError) {
             const withdrawal = await this.withdrawUnsafeStandaloneReadiness({
               target,
-              config: config2,
+              readyLabel,
               reason: error62.message
             });
             effectiveReady = !withdrawal.removed;
@@ -39164,17 +39177,17 @@ ${failure2}`;
   }
   async withdrawUnsafeStandaloneReadiness({
     target,
-    config: config2,
+    readyLabel,
     reason
   }) {
     const canceled = `Auto-merge canceled because ${reason}.`;
     try {
-      const removed = await removeReadyLabel(this.deps.runGh, target, config2.readyLabel);
+      const removed = await removeReadyLabel(this.deps.runGh, target, readyLabel);
       return { text: `${canceled} ${removed}`, removed: true };
     } catch (error62) {
       this.deps.log(`unsafe standalone readiness cleanup failed for ${targetKey(target)}: ${error62}`);
       return {
-        text: `${canceled} WARNING: label "${config2.readyLabel}" could not be removed (${error62 instanceof Error ? error62.message : String(error62)}); remove it manually before reassessing the PR.`,
+        text: `${canceled} WARNING: label "${readyLabel}" could not be removed (${error62 instanceof Error ? error62.message : String(error62)}); remove it manually before reassessing the PR.`,
         removed: false
       };
     }
