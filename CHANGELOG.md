@@ -7,13 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0]
+
 ### Added
 
-- Set `readyLabel` to `false` to keep receiving PR reports without changing readiness labels or auto-merging. (#61)
+- `readyLabel` can now be `false`, in the global or the project config. PR Monitor then keeps reporting CI, reviews and
+  comments, but never adds, removes or creates a label. `mark_ready` and `unmark_ready` are unavailable, and auto-merge
+  can't run, even if it is turned on elsewhere. Thanks to @junghoon-vans, who proposed and built it. (#61)
 
 ### Fixed
 
-- Separate the agent reply marker from the Markdown body so formatting at the start of a GitHub comment renders correctly.
+- Formatting at the start of an agent's reply now shows correctly on GitHub. The hidden marker sat right in front of the
+  text, so a heading or list there was shown as plain text. (#60)
 
 ## [0.11.0]
 
