@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Separate the agent reply marker from the Markdown body so formatting at the start of a GitHub comment renders correctly.
+
 ## [0.11.0]
 
 ### Added

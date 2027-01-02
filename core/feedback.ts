@@ -98,7 +98,11 @@ export async function postReply({
   body: string
   replyPrefix: string
 }): Promise<string> {
-  const text = body.startsWith(replyPrefix) ? body : `${replyPrefix} ${body}`
+  // Keep the HTML comment on its own line so it cannot swallow leading Markdown.
+  const content = body.startsWith(replyPrefix)
+    ? body.slice(replyPrefix.length).replace(/^(?:[ \t]*\r?\n)+|^ (?=\S)/, "")
+    : body
+  const text = `${replyPrefix}\n\n${content}`
   if (thread === undefined) {
     const url = await runGh([
       "api", `repos/${target.owner}/${target.repo}/issues/${target.number}/comments`,
