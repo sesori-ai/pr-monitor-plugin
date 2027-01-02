@@ -136,6 +136,10 @@ test("reply prefixes thread replies once and posts PR comments without a thread"
     assert.ok(calls.at(-1)?.includes(`body=${PREFIX}\n\n${body}`))
   }
 
+  const indented = "    const result = 1"
+  await monitor.execute({ action: MonitorAction.reply, pr: "o/r#7", body: `${PREFIX}${indented}` })
+  assert.ok(calls.at(-1)?.includes(`body=${PREFIX}\n\n${indented}`))
+
   const empty = await monitor.execute({ action: MonitorAction.reply, pr: "o/r#7", body: "  " })
   assert.equal(empty.text, "action 'reply' requires a non-empty body.")
 })

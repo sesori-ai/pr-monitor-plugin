@@ -100,7 +100,7 @@ export async function postReply({
 }): Promise<string> {
   // Keep the HTML comment on its own line so it cannot swallow leading Markdown.
   const content = body.startsWith(replyPrefix)
-    ? body.slice(replyPrefix.length).replace(/^(?:[ \t]*\r?\n)+|^ /, "")
+    ? body.slice(replyPrefix.length).replace(/^(?:[ \t]*\r?\n)+|^ (?=\S)/, "")
     : body
   const text = `${replyPrefix}\n\n${content}`
   if (thread === undefined) {

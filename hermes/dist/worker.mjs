@@ -727,7 +727,7 @@ async function postReply({
   body,
   replyPrefix
 }) {
-  const content = body.startsWith(replyPrefix) ? body.slice(replyPrefix.length).replace(/^(?:[ \t]*\r?\n)+|^ /, "") : body;
+  const content = body.startsWith(replyPrefix) ? body.slice(replyPrefix.length).replace(/^(?:[ \t]*\r?\n)+|^ (?=\S)/, "") : body;
   const text = `${replyPrefix}
 
 ${content}`;
