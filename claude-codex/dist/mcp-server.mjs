@@ -37449,7 +37449,10 @@ async function postReply({
   body,
   replyPrefix
 }) {
-  const text = body.startsWith(replyPrefix) ? body : `${replyPrefix} ${body}`;
+  const content = body.startsWith(replyPrefix) ? body.slice(replyPrefix.length).replace(/^(?:[ \t]*\r?\n)+|^ /, "") : body;
+  const text = `${replyPrefix}
+
+${content}`;
   if (thread === void 0) {
     const url2 = await runGh2([
       "api",

@@ -125,13 +125,16 @@ test("reply prefixes thread replies once and posts PR comments without a thread"
   const { runGh, calls } = harness()
   const monitor = session(runGh)
 
-  const threaded = await monitor.execute({ action: MonitorAction.reply, pr: "o/r#7", thread: "PRRT_open", body: "Fixed in abc" })
+  const body = "**Fixed in abc**\n\n```ts\n  const result = 1\n```"
+  const threaded = await monitor.execute({ action: MonitorAction.reply, pr: "o/r#7", thread: "PRRT_open", body })
   assert.equal(threaded.text, "Replied on thread PRRT_open: https://x/thread-reply")
-  assert.ok(calls.at(-1)?.includes(`body=${PREFIX} Fixed in abc`))
+  assert.ok(calls.at(-1)?.includes(`body=${PREFIX}\n\n${body}`))
 
-  const comment = await monitor.execute({ action: MonitorAction.reply, pr: "o/r#7", body: `${PREFIX} Docs updated` })
-  assert.equal(comment.text, "Posted a PR comment on o/r#7: https://x/issue-comment")
-  assert.ok(calls.at(-1)?.includes(`body=${PREFIX} Docs updated`))
+  for (const separator of [" ", "\n", "\n\n", "\r\n\r\n"]) {
+    const comment = await monitor.execute({ action: MonitorAction.reply, pr: "o/r#7", body: `${PREFIX}${separator}${body}` })
+    assert.equal(comment.text, "Posted a PR comment on o/r#7: https://x/issue-comment")
+    assert.ok(calls.at(-1)?.includes(`body=${PREFIX}\n\n${body}`))
+  }
 
   const empty = await monitor.execute({ action: MonitorAction.reply, pr: "o/r#7", body: "  " })
   assert.equal(empty.text, "action 'reply' requires a non-empty body.")
